@@ -85,6 +85,7 @@ jobs:
     name: Desktop (${{ matrix.os }}, experimental)
     # Experimental: desktop bundles must never block the Android release.
     continue-on-error: true
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +166,7 @@ jobs:
           APK=$(find artifacts -name 'Docktron-debug.apk' | head -1)
           test -n "$APK"
           FILES=("$APK")
-          while IFS= read -r f; do FILES+=("$f"); done < <(find artifacts -path '*Docktron-desktop-*' -type f)
+          while IFS= read -r f; do FILES+=("$f"); done < <(find artifacts -path '*Docktron-desktop-*' -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | sort -u -t/ -k2)
           while IFS= read -r f; do FILES+=("$f"); done < <(find artifacts -name 'Docktron-web.zip' -type f)
           printf 'Releasing:\n'; printf '  %s\n' "${FILES[@]}"
           gh release create "$TAG" "${FILES[@]}" --title "Docktron $VERSION" --notes "$NOTES" || gh release upload "$TAG" "${FILES[@]}" --clobber
