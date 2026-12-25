@@ -7,6 +7,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.2.2',
+    items: [
+      ['Standard UK voice by default', 'Docktron now speaks and listens in standard UK English by default, with US English as the fallback. Other voices are there only if you choose them.'],
+      ['Voice picker with preview', 'Settings, Voice and language: pick from the English voices on your phone, UK and US first, preview them, or reset to the UK default in one tap.'],
+    ],
+  },
+  {
     version: '0.2.1',
     items: [
       ['Browser and Essentials, front and centre', 'A new bottom bar on your phone puts Chat, Browser, Essentials and Settings one tap away.'],
