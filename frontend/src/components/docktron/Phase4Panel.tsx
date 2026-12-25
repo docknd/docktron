@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   addTranscriptLine, getVoiceSettings, listNativeVoices, listTranscripts, listenOnce, resetVoiceToDefault,
-  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, wakeStart, wakeStatus,
-  wakeStop, type NativeVoice, type Transcript, type VoiceSettings,
+  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, wakeModelDownload, wakeStart, wakeStatus,
+  wakeStop, type NativeVoice, type Transcript, type VoiceSettings, type WakeStatus,
 } from "../../lib/docktron-voice";
 import {
   MODEL_CATALOGUE, PROVIDER_PRESETS, activePal, addPal, addProvider, ggufChat,
@@ -37,6 +37,7 @@ export function Phase4Panel() {
   const [status, setStatus] = useState("");
   const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
   const [wakeState, setWakeState] = useState("off");
+  const [wakeInfo, setWakeInfo] = useState<WakeStatus | null>(null);
   const [ggufModel, setGgufModel] = useState(
     MODEL_CATALOGUE.find((m) => m.engine === "GGUF")?.name ?? "",
   );
@@ -58,9 +59,18 @@ export function Phase4Panel() {
   };
   const refreshWake = () => {
     wakeStatus()
-      .then((v) => setWakeState(v.state === "unavailable" ? "not available here (needs the Android app)" : v.state))
+      .then((v) => {
+        setWakeInfo(v);
+        setWakeState(v.state === "unavailable" ? "not available here (needs the Android app)" : v.state);
+      })
       .catch(() => setWakeState("not available here (needs the Android app)"));
   };
+  // Live test screen: poll level/detections while this panel is open.
+  useEffect(() => {
+    const t = setInterval(refreshWake, 700);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const refreshGguf = () => {
     ggufStatus()
       .then((v) => setGgufState(
@@ -132,7 +142,29 @@ export function Phase4Panel() {
         ))}
       </Section>
 
-      <Section id="wake" title="🎙️ Wake word" hint="Say the wake phrase and Docktron starts listening — hands-free, no tapping. Off unless you switch it on.">
+      <Section id="wake" title="🎙️ Wake word" hint="Say the wake phrase and Docktron opens — hands-free, no tapping. Off unless you switch it on.">
+        <Note>
+          <strong>Step 1 — download the wake-word model</strong> (about 16 MB, one time). It runs
+          entirely on your phone: no internet, no beeps, nothing leaves the device.
+        </Note>
+        <Row>
+          {wakeInfo?.modelReady ? (
+            <span style={{ fontSize: 14 }}>✅ Wake-word model downloaded</span>
+          ) : (
+            <Btn onClick={() => void run(async () => {
+              const v = await wakeModelDownload();
+              setWakeInfo(v);
+            })}>
+              {wakeInfo?.modelState === "downloading"
+                ? `Downloading… ${Math.round(((wakeInfo.modelDone ?? 0) / Math.max(1, wakeInfo.modelTotal ?? 1)) * 100)}%`
+                : "Download wake model"}
+            </Btn>
+          )}
+          {wakeInfo?.modelState === "error" ? (
+            <span style={{ fontSize: 13 }}>⚠ {wakeInfo.modelError || "Download failed — tap to retry"}</span>
+          ) : null}
+        </Row>
+        <Note><strong>Step 2 — switch it on</strong> and allow the microphone when Android asks.</Note>
         <Row>
           <label style={{ fontSize: 15, fontWeight: 600 }}>
             <input type="checkbox" checked={voice.wakeEnabled} onChange={(e) => {
@@ -140,12 +172,12 @@ export function Phase4Panel() {
               patchVoice({ wakeEnabled: on });
               void (async () => {
                 try {
-                  // Lib helpers wrap plugin:docktronextra|wakeStart{phrase} /
-                  // wakeStop and persist the opt-in.
                   const v = on ? await wakeStart(voice.wakePhrase) : await wakeStop();
+                  setWakeInfo(v);
                   setWakeState(v.state);
-                } catch {
-                  setWakeState("not available here (needs the Android app + microphone permission)");
+                } catch (err) {
+                  patchVoice({ wakeEnabled: false });
+                  setWakeState(err instanceof Error ? err.message : "not available here (needs the Android app + microphone permission)");
                 }
               })();
             }} /> Wake word on
@@ -154,6 +186,24 @@ export function Phase4Panel() {
             onChange={(e) => patchVoice({ wakePhrase: e.target.value })} />
           <GhostBtn onClick={refreshWake}>Check</GhostBtn>
         </Row>
+        <Row>
+          <label style={{ fontSize: 13 }}>Engine{" "}
+            <select value={voice.wakeEngine} onChange={(e) => patchVoice({ wakeEngine: e.target.value as VoiceSettings["wakeEngine"] })}>
+              <option value="kws">On-device keyword spotting (recommended)</option>
+              <option value="recogniser">Phone recogniser (fallback — may beep, may use network)</option>
+            </select>
+          </label>
+          <label style={{ fontSize: 13 }}>Sensitivity{" "}
+            <input type="range" min={0} max={1} step={0.05} value={voice.wakeSensitivity}
+              onChange={(e) => patchVoice({ wakeSensitivity: Number(e.target.value) })} />
+          </label>
+          <label style={{ fontSize: 13 }}>Auto-off{" "}
+            <select value={voice.wakeAutoOffMinutes} onChange={(e) => patchVoice({ wakeAutoOffMinutes: Number(e.target.value) })}>
+              <option value={0}>Never</option><option value={30}>30 minutes</option>
+              <option value={60}>1 hour</option><option value={240}>4 hours</option>
+            </select>
+          </label>
+        </Row>
         <p style={{ fontSize: 14, marginTop: 10 }}>
           <span aria-hidden style={{
             display: "inline-block", width: 10, height: 10, borderRadius: 999, marginRight: 8,
@@ -161,7 +211,14 @@ export function Phase4Panel() {
           }} />
           {voice.wakeEnabled ? `Listening for “${voice.wakePhrase}” — ${wakeState}` : `Wake word is off — ${wakeState}`}
         </p>
-        <Note>⚠ Battery: wake-word listening keeps the microphone on, so it uses noticeably more battery. Switch it off when you don't need it. Android may still stop background listening (and it can't start itself from boot on Android 14+) — if it goes quiet, toggle it off and on here.</Note>
+        <Note>
+          <strong>Step 3 — test it:</strong> with the wake word on, say “{voice.wakePhrase}” out loud.
+          Microphone level: {Math.round(Math.min(1, (wakeInfo?.level ?? 0) * 4) * 100)}% ·
+          Heard so far: {wakeInfo?.detections ?? 0}
+          {wakeInfo?.lastDetectionAt ? ` · last heard ${new Date(wakeInfo.lastDetectionAt).toLocaleTimeString()}` : ""}
+          . If it misses you, raise Sensitivity and toggle off/on. If it triggers by itself, lower it.
+        </Note>
+        <Note>⚠ Battery: listening keeps the microphone on, so it uses more battery — the on-device engine uses far less than the recogniser fallback. Android can still stop background listening, it cannot start itself from boot on Android 14+, and with the screen off some phones pause the microphone — if it goes quiet, toggle it off and on here. A notification always shows while it listens; tap it to stop.</Note>
       </Section>
 
       <Section id="models" title="Model manager — Gemma + GGUF" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
