@@ -81,6 +81,17 @@ fn notify<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Docktron agent browser: real WebView Docktron controls (Obscura-style tools).
+fn browser<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("docktronbrowser")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.docknd.docktron", "BrowserPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -91,6 +102,7 @@ pub fn run() {
         .plugin(update())
         .plugin(bubble())
         .plugin(notify())
+        .plugin(browser())
         .run(tauri::generate_context!())
         .expect("error while running Ultron");
 }
