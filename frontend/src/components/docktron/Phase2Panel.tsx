@@ -6,12 +6,13 @@ import {
   searchWeb, setSearchKey, type PageWatch, type SearchProvider, type SearchResult,
 } from "../../lib/docktron-browser";
 import {
-  addDoc, addFact, citationBlock, deleteFact, exportMemory, listDocs, listFacts,
-  ragSearch, removeDoc, searchFacts, type MemoryFact, type RagDoc,
+  addDoc, addFact, citationBlock, deleteFact, exportMemory, importDocumentFile,
+  listDocs, listFacts, ragSearch, removeDoc, searchFacts, type MemoryFact, type RagDoc,
 } from "../../lib/docktron-memory";
 import {
-  addRoutine, addTriageRule, listRoutines, listTriageRules, removeRoutine,
-  removeTriageRule, runRoutine, setRoutineEnabled, triage, type Routine, type TriageRule,
+  addRoutine, addTriageRule, allowExactAlarms, exactAlarmStatus, listRoutines,
+  listTriageRules, removeRoutine, removeTriageRule, runRoutine,
+  scheduleExactReminder, setRoutineEnabled, triage, type Routine, type TriageRule,
 } from "../../lib/docktron-routines";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
 import { AgentBrowserPanel } from "./AgentBrowserPanel";
@@ -45,6 +46,25 @@ export function Phase2Panel() {
   const [rules, setRules] = useState<TriageRule[]>(listTriageRules());
   const [ruleApp, setRuleApp] = useState("");
   const [status, setStatus] = useState("");
+  const [exactOn, setExactOn] = useState(localStorage.getItem("docktron.exactReminders") === "on");
+  const [exactState, setExactState] = useState("checking…");
+
+  const refreshExact = () => {
+    Promise.resolve()
+      .then(() => exactAlarmStatus())
+      .then((v: unknown) => {
+        if (typeof v === "boolean") setExactState(v ? "allowed — exact reminders can fire on time" : "not allowed yet — tap “Allow exact alarms”");
+        else if (typeof v === "string") setExactState(v);
+        else if (v && typeof v === "object") {
+          const o = v as Record<string, unknown>;
+          if (o.exactAllowed === true) setExactState("allowed — exact reminders can fire on time");
+          else if (o.exactAllowed === false) setExactState("not allowed yet — tap “Allow exact alarms”");
+          else setExactState(String(o.state ?? o.status ?? "unknown (phone only)"));
+        } else setExactState("unknown (phone only)");
+      })
+      .catch(() => setExactState("not available here (needs the Android app)"));
+  };
+  useEffect(refreshExact, []);
 
   const refreshNotifs = () => {
     invoke<{ state: string }>("plugin:docktronnotify|state").then((r) => setNotifState(r.state)).catch(() => setNotifState("not available here"));
@@ -97,7 +117,7 @@ export function Phase2Panel() {
         <Note>Page watches check when you ask (background checks on Android are inexact, ≥15 min). JS-heavy pages may read poorly — honest limit.</Note>
       </Section>
 
-      <Section title="Memory + your documents (RAG)" hint="Facts and documents stay on this phone. Answers cite passages and abstain when nothing matches.">
+      <Section id="memory" title="Memory + your documents (RAG)" hint="Facts and documents stay on this phone. Answers cite passages and abstain when nothing matches.">
         <Row>
           <input style={{ ...inputStyle, flex: 1, minWidth: 180 }} placeholder="Remember a fact…" value={factDraft} onChange={(e) => setFactDraft(e.target.value)} />
           <Btn onClick={() => { const f = addFact(factDraft); setStatus(f ? "Saved to memory." : "Not saved (empty, secret-looking, or already known/deleted)."); setFactDraft(""); setFacts(listFacts()); }}>Remember</Btn>
@@ -115,10 +135,26 @@ export function Phase2Panel() {
         </ul>
         <Row>
           <input style={{ ...inputStyle, maxWidth: 200 }} placeholder="Document name" value={docName} onChange={(e) => setDocName(e.target.value)} />
-          <label style={{ fontSize: 13 }}>Import text/md <input type="file" accept=".txt,.md,text/plain" onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void file.text().then((text) => { addDoc(file.name, text); setDocs(listDocs()); });
-          }} /></label>
+          <label style={{ fontSize: 13 }}>Import PDF / Word / text / Markdown{" "}
+            <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              void run(async () => {
+                const before = listDocs().length;
+                const result: unknown = await importDocumentFile(file);
+                // importDocumentFile may add the doc itself, or hand back
+                // extracted text for us to add — handle both, never twice.
+                if (listDocs().length === before) {
+                  const text = typeof result === "string" ? result
+                    : result && typeof result === "object" ? String((result as Record<string, unknown>).text ?? "") : "";
+                  if (!text.trim()) throw new Error(`No readable text found in ${file.name}. Scanned/image PDFs extract little or nothing.`);
+                  addDoc(file.name, text);
+                }
+                setDocs(listDocs());
+                setStatus(`Imported ${file.name} — ask your documents below.`);
+              });
+            }} /></label>
         </Row>
         <textarea style={{ ...inputStyle, minHeight: 90 }} placeholder="…or paste document text" value={docText} onChange={(e) => setDocText(e.target.value)} />
         <Row><GhostBtn onClick={() => { if (docText.trim()) { addDoc(docName || "Pasted document", docText); setDocs(listDocs()); setDocText(""); } }}>Add document</GhostBtn></Row>
@@ -131,22 +167,48 @@ export function Phase2Panel() {
           <Btn onClick={() => setRagAnswer(citationBlock(ragSearch(ragQuery)))}>Ask</Btn>
         </Row>
         {ragAnswer ? <pre style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{ragAnswer}</pre> : null}
-        <Note>Ranking is on-phone TF-IDF (lexical). PDF/DOCX import needs text extraction first — paste or import .txt/.md for now.</Note>
+        <Note>PDF, Word (.docx), .txt and .md import directly — text is extracted on this phone and added to your documents. Scanned/image PDFs may extract little text. Ranking is on-phone TF-IDF (lexical); answers cite passages and abstain when nothing matches.</Note>
       </Section>
 
-      <Section title="Routines" hint="Deterministic steps (instant commands), one per line. Daily time is a window, not an exact alarm.">
+      <Section id="routines" title="Routines & exact reminders" hint="Deterministic steps (instant commands), one per line. With exact reminders on, a daily routine also sets an exact alarm so it fires on time — not “about then”.">
+        <Row>
+          <label style={{ fontSize: 14 }}>
+            <input type="checkbox" checked={exactOn} onChange={(e) => {
+              setExactOn(e.target.checked);
+              localStorage.setItem("docktron.exactReminders", e.target.checked ? "on" : "off");
+            }} /> Exact reminder for daily routines
+          </label>
+          <GhostBtn onClick={() => void run(async () => { await allowExactAlarms(); refreshExact(); })}>Allow exact alarms</GhostBtn>
+          <GhostBtn onClick={refreshExact}>Check status</GhostBtn>
+        </Row>
+        <Note>Exact alarms: {exactState}. Android makes you grant “Alarms &amp; reminders” once; without it, reminders can drift. Battery: also set Docktron battery to Unrestricted (Essentials explains how).</Note>
         <Row>
           <input style={{ ...inputStyle, maxWidth: 200 }} placeholder="Routine name" value={routineName} onChange={(e) => setRoutineName(e.target.value)} />
           <input style={{ ...inputStyle, maxWidth: 130 }} type="time" value={routineTime} onChange={(e) => setRoutineTime(e.target.value)} />
         </Row>
         <textarea style={{ ...inputStyle, minHeight: 80 }} placeholder={"go ask-first\nremember that routine ran"} value={routineSteps} onChange={(e) => setRoutineSteps(e.target.value)} />
-        <Row><Btn onClick={() => { addRoutine(routineName, routineSteps.split("\n"), routineTime); setRoutines(listRoutines()); }}>Save routine</Btn></Row>
+        <Row><Btn onClick={() => void run(async () => {
+          const routine = addRoutine(routineName, routineSteps.split("\n"), routineTime);
+          setRoutines(listRoutines());
+          if (exactOn && routineTime) {
+            await scheduleExactReminder(routine);
+            setStatus(`Routine saved with an exact reminder at ${routineTime}.`);
+            refreshExact();
+          } else setStatus("Routine saved.");
+        })}>Save routine</Btn></Row>
         {routines.map((r) => (
           <Row key={r.id}>
             <label style={{ fontSize: 14, flex: 1, minWidth: 160 }}>
               <input type="checkbox" checked={r.enabled} onChange={(e) => { setRoutineEnabled(r.id, e.target.checked); setRoutines(listRoutines()); }} />{" "}
               {r.name} {r.trigger.kind === "daily" ? `· daily ${r.trigger.time}` : "· manual"} · {r.steps.length} steps
             </label>
+            {r.trigger.kind === "daily" ? (
+              <GhostBtn onClick={() => void run(async () => {
+                await scheduleExactReminder(r);
+                setStatus(`Exact reminder set for “${r.name}”.`);
+                refreshExact();
+              })}>Exact reminder</GhostBtn>
+            ) : null}
             <GhostBtn onClick={() => setRoutineOut(runRoutine(r.id))}>Run now</GhostBtn>
             <GhostBtn onClick={() => { removeRoutine(r.id); setRoutines(listRoutines()); }}>Delete</GhostBtn>
           </Row>
