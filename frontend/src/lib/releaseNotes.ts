@@ -10,6 +10,7 @@ export const NOTES: Notes[] = [
     version: '0.3.1',
     items: [
       ['Wake word that actually listens', 'The wake phrase now uses a dedicated on-device keyword spotter: download the small model once in Voice, Wake word, switch it on, and say the phrase. No internet, no beeps, with a live test screen, sensitivity control and auto-off timer.'],
+      ['Hey Docktron, and default assistant', 'Say the wake phrase and Docktron answers back in a UK voice, then starts listening and replies aloud and in chat. You can also set Docktron as your default assistant, so long-press home or the power button summons it like Gemini.'],
       ['Desktop and web builds confirmed', 'Windows, Linux and web builds are published with every release alongside Android; macOS joins them when its build runner is available.'],
     ],
   },
