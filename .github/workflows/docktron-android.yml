@@ -36,6 +36,14 @@ jobs:
         run: |
           npm ci
           npm run build:tauri
+      - name: Rename Android package to com.docknd.docktron
+        run: |
+          cd android/src-tauri/gen/android
+          grep -rl 'com\.ultron\.phone' . --include='*.kt' --include='*.kts' --include='*.xml' --include='*.json' | xargs -r sed -i 's/com\.ultron\.phone/com.docknd.docktron/g'
+          for d in app/src/main/java app/src/test/java app/src/androidTest/java; do
+            if [ -d "$d/com/ultron/phone" ]; then mkdir -p "$d/com/docknd"; mv "$d/com/ultron/phone" "$d/com/docknd/docktron"; rmdir "$d/com/ultron" 2>/dev/null || true; fi
+          done
+          grep -rn 'com.ultron' app/src/main/AndroidManifest.xml app/build.gradle.kts || true
       - name: Build debug APK (aarch64)
         working-directory: android
         run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
