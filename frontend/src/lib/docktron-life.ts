@@ -149,7 +149,7 @@ export function makeQuiz(text: string, count = 5): QuizQuestion[] {
     if (questions.length >= count) break;
     const words = sentence.match(/[\p{L}]{6,}/gu) ?? [];
     if (!words.length) continue;
-    const answer = words.sort((a, b) => b.length - a.length)[0];
+    const answer = words.sort((a, b) => b.length - a.length)[0] ?? ""; if (!answer) continue;
     questions.push({ question: sentence.replace(answer, "_____"), answer });
   }
   return questions;
