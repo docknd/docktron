@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   addTranscriptLine, getVoiceSettings, listNativeVoices, listTranscripts, listenOnce, resetVoiceToDefault,
-  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, wakeModelDownload, wakeStart, wakeStatus,
+  assistantRequest, assistantStatus, setVoiceSettings, speak, stopSpeaking, transcriptToSrt,
+  wakeModelDownload, wakeStart, wakeStatus,
   wakeStop, type NativeVoice, type Transcript, type VoiceSettings, type WakeStatus,
 } from "../../lib/docktron-voice";
 import {
@@ -38,6 +39,8 @@ export function Phase4Panel() {
   const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
   const [wakeState, setWakeState] = useState("off");
   const [wakeInfo, setWakeInfo] = useState<WakeStatus | null>(null);
+  const [assistantRole, setAssistantRole] = useState<{ held: boolean; available: boolean } | null>(null);
+  useEffect(() => { void assistantStatus().then(setAssistantRole); }, []);
   const [ggufModel, setGgufModel] = useState(
     MODEL_CATALOGUE.find((m) => m.engine === "GGUF")?.name ?? "",
   );
@@ -217,6 +220,36 @@ export function Phase4Panel() {
           Heard so far: {wakeInfo?.detections ?? 0}
           {wakeInfo?.lastDetectionAt ? ` · last heard ${new Date(wakeInfo.lastDetectionAt).toLocaleTimeString()}` : ""}
           . If it misses you, raise Sensitivity and toggle off/on. If it triggers by itself, lower it.
+        </Note>
+        <Row>
+          <label style={{ fontSize: 13 }}><input type="checkbox" checked={voice.wakeGreeting}
+            onChange={(e) => patchVoice({ wakeGreeting: e.target.checked })} /> Answer back (“Yes…?”)</label>
+          <label style={{ fontSize: 13 }}><input type="checkbox" checked={voice.wakeAutoListen}
+            onChange={(e) => patchVoice({ wakeAutoListen: e.target.checked })} /> Start listening straight away</label>
+          <label style={{ fontSize: 13 }}>Your name{" "}
+            <input style={{ ...inputStyle, maxWidth: 140 }} value={voice.userName} placeholder="e.g. Ahmad"
+              onChange={(e) => patchVoice({ userName: e.target.value })} />
+          </label>
+        </Row>
+        <Note>
+          <strong>Make Docktron your default assistant</strong> — then long-press home, corner
+          swipe or the power button summons Docktron like Gemini, and it starts listening.
+          Status: {assistantRole === null ? "checking…" : assistantRole.held
+            ? "✅ Docktron is your default assistant"
+            : assistantRole.available ? "not set yet" : "not available on this phone"}.
+        </Note>
+        <Row>
+          <Btn onClick={() => void run(async () => {
+            setAssistantRole(await assistantRequest());
+            window.setTimeout(() => void assistantStatus().then(setAssistantRole), 1500);
+          })}>Set as default assistant</Btn>
+          <GhostBtn onClick={() => void assistantStatus().then(setAssistantRole)}>Check again</GhostBtn>
+        </Row>
+        <Note>
+          Honest limit: “Hey Google” with the screen off uses special always-on hardware access
+          that Android reserves for privileged system assistants — no sideloaded app can use it.
+          Docktron’s on-device keyword spotter above is the closest legal route: it listens while
+          switched on (notification always showing), answers back, and starts listening.
         </Note>
         <Note>⚠ Battery: listening keeps the microphone on, so it uses more battery — the on-device engine uses far less than the recogniser fallback. Android can still stop background listening, it cannot start itself from boot on Android 14+, and with the screen off some phones pause the microphone — if it goes quiet, toggle it off and on here. A notification always shows while it listens; tap it to stop.</Note>
       </Section>
