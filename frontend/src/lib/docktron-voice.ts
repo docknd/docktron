@@ -8,16 +8,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { audit, getAssistantName } from "./docktron-safety";
 
 export interface VoiceSettings {
-  lang: string; rate: number; male: boolean;
+  lang: string; rate: number; male: boolean; voiceName: string; // '' = standard UK/US voice, auto
   wakeEnabled: boolean; wakePhrase: string; handsFree: boolean;
 }
 const KEY = "docktron.voice";
 const DEFAULTS: VoiceSettings = {
-  lang: "en-GB", rate: 1, male: true, wakeEnabled: false, wakePhrase: "", handsFree: false,
+  lang: "en-GB", rate: 1, male: true, voiceName: "", wakeEnabled: false, wakePhrase: "", handsFree: false,
 };
 export function getVoiceSettings(): VoiceSettings {
   try {
     const v = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) || "{}") as Partial<VoiceSettings>) };
+    // v0.2.2 migration: a stored en-IN from the old default becomes en-GB.
+    if (v.lang === "en-IN" && !v.voiceName) v.lang = "en-GB";
     if (!v.wakePhrase) v.wakePhrase = `Hey ${getAssistantName()}`;
     return v;
   } catch { return { ...DEFAULTS, wakePhrase: `Hey ${getAssistantName()}` }; }
@@ -32,17 +34,31 @@ export function setVoiceSettings(patch: Partial<VoiceSettings>): VoiceSettings {
 export async function speak(text: string): Promise<void> {
   const s = getVoiceSettings();
   try {
-    await invoke("plugin:docktronvoice|speak", { text, lang: s.lang, male: s.male, rate: s.rate });
+    await invoke("plugin:docktronvoice|speak", { text, lang: s.lang, male: s.male, rate: s.rate, voiceName: s.voiceName });
     return;
   } catch { /* fall through to Web Speech */ }
   await new Promise<void>((resolve) => {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = s.lang; u.rate = s.rate;
+    const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)).sort((a, b) => voiceRank(a.lang) - voiceRank(b.lang));
+    const chosen = vs.find((v) => v.name === s.voiceName) ?? vs.find((v) => v.lang.toLowerCase() === s.lang.toLowerCase()) ?? vs[0];
+    if (chosen) u.voice = chosen;
     u.onend = () => resolve();
     u.onerror = () => resolve();
     speechSynthesis.speak(u);
   });
 }
+export interface NativeVoice { name: string; lang: string }
+/** UK first, then US, then other English. */
+export const voiceRank = (lang: string) => (/en[-_]GB/i.test(lang) ? 0 : /en[-_]US/i.test(lang) ? 1 : 2);
+export async function listNativeVoices(): Promise<NativeVoice[]> {
+  try {
+    const r = await invoke<{ voices?: NativeVoice[] }>("plugin:docktronvoice|voices");
+    return (r.voices ?? []).sort((a, b) => voiceRank(a.lang) - voiceRank(b.lang) || a.name.localeCompare(b.name));
+  } catch { return []; }
+}
+export const resetVoiceToDefault = (): VoiceSettings => setVoiceSettings({ lang: "en-GB", voiceName: "", male: true, rate: 1 });
+
 export async function stopSpeaking(): Promise<void> {
   await invoke("plugin:docktronvoice|stop").catch(() => undefined);
   if ("speechSynthesis" in window) speechSynthesis.cancel();
