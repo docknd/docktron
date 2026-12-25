@@ -1812,9 +1812,8 @@ export function AssistantPage() {
       <div className="jv-grid" aria-hidden />
       {/* Credit on every launch and in every screen recording */}
       <div className="jv-splash" aria-hidden>
-        <div className="jv-brand">U·L·T·R·O·N</div>
-        <div className="jv-sub">Open Docktron · by docknd</div>
-        <div className="jv-sub jv-url">{REPO}</div>
+        <div className="jv-brand">D·O·C·K·T·R·O·N</div>
+        <div className="jv-sub">Docktron · by docknd</div>
       </div>
 
       {onPhone() ? (
@@ -1886,13 +1885,11 @@ export function AssistantPage() {
       <>
       <header className="jv-top">
         <div>
-          <div className="jv-brand">U·L·T·R·O·N</div>
+          <div className="jv-brand">D·O·C·K·T·R·O·N</div>
           <div className="jv-sub">
             {link === 'pc' ? 'Neural interface · online' : link === 'synced' ? 'Phone · linked to PC' : 'Phone · standalone'}
           </div>
-          <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-            Open Docktron · {REPO}
-          </a>
+          <span className="jv-credit">Docktron by docknd</span>
           {brain && (
             <div className="jv-deps" aria-label="Connections" title={healthTitle(brain)}>
               <span className={brain.ok ? 'ok' : 'bad'}>Brain: {brainName(brain)}</span>
