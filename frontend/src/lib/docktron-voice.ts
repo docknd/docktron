@@ -1,11 +1,14 @@
 // Docktron voice (Phase 4). Push-to-talk STT/TTS via the phone's own
 // VoicePlugin (Android SpeechRecognizer/TextToSpeech) with Web Speech
-// fallback in a browser. Wake word is opt-in and honest: a true always-on
-// "Hey <name>" needs a keyword-spotting model + mic foreground service and
-// cannot start from boot on Android 14+; until that lands, the bubble/QS
-// tile + push-to-talk are the entry points. Voice ID is never authentication.
+// fallback in a browser. Wake word (v0.3) is opt-in via the docktronextra
+// native plugin's mic foreground service; Android still cannot start it
+// from boot on 14+, and it stops if the user force-stops the app — the
+// bubble/QS tile + push-to-talk remain the reliable entry points.
+// Voice ID is never authentication.
 import { invoke } from "@tauri-apps/api/core";
-import { audit, getAssistantName } from "./docktron-safety";
+import { audit, getAssistantName, getMode } from "./docktron-safety";
+import { BUBBLE_PLUGIN, EXTRA_PLUGIN, nativeInvoke } from "./docktron-native";
+import { listProviders } from "./docktron-providers-pals";
 
 export interface VoiceSettings {
   lang: string; rate: number; male: boolean; voiceName: string; // '' = standard UK/US voice, auto
@@ -109,4 +112,60 @@ export function transcriptToSrt(t: Transcript): string {
     const fmt = (sec: number) => `00:${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")},000`;
     return `${i + 1}\n${fmt(i * 4)} --> ${fmt(i * 4 + 4)}\n${line}\n`;
   }).join("\n");
+}
+
+// ------------------------------------------------- wake word (native, v0.3)
+export interface WakeStatus {
+  /** Native state string, e.g. "listening" / "stopped"; "unavailable" off-phone. */
+  state: string;
+}
+
+/**
+ * Start wake-word listening for `phrase` (default: the saved wake phrase,
+ * "Hey <assistant name>"). Native only — throws in a browser so the UI can
+ * say so instead of pretending to listen. Persists wakeEnabled on success.
+ */
+export async function wakeStart(phrase?: string): Promise<WakeStatus> {
+  const wakePhrase = (phrase ?? getVoiceSettings().wakePhrase).trim() || `Hey ${getAssistantName()}`;
+  await nativeInvoke(`${EXTRA_PLUGIN}|wakeStart`, { phrase: wakePhrase });
+  setVoiceSettings({ wakeEnabled: true, wakePhrase });
+  audit("local", `wake word start "${wakePhrase}"`, true);
+  return wakeStatus();
+}
+
+export async function wakeStop(): Promise<WakeStatus> {
+  await nativeInvoke(`${EXTRA_PLUGIN}|wakeStop`);
+  setVoiceSettings({ wakeEnabled: false });
+  audit("local", "wake word stop", true);
+  return wakeStatus();
+}
+
+/** Current wake-word state; never throws ("unavailable" outside the app). */
+export async function wakeStatus(): Promise<WakeStatus> {
+  try {
+    const r = await nativeInvoke<{ state?: string } | string>(`${EXTRA_PLUGIN}|wakeStatus`);
+    return { state: typeof r === "string" ? r : r?.state ?? "unknown" };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+// ------------------------------------------------------- floating bubble
+/**
+ * Show the floating chat bubble, handing the native side the assistant
+ * name, connection mode, and the first configured provider (key included —
+ * it stays on the phone, passed straight to the bubble plugin). With no
+ * provider configured the bubble opens with empty endpoint fields and can
+ * only explain that setup is needed. Native only; throws in a browser.
+ */
+export async function showBubble(): Promise<void> {
+  const provider = listProviders().find((p) => p.apiKey || p.local) ?? listProviders()[0];
+  await nativeInvoke(`${BUBBLE_PLUGIN}|show`, {
+    name: getAssistantName(),
+    mode: getMode(),
+    baseUrl: provider?.baseUrl ?? "",
+    apiKey: provider?.apiKey ?? "",
+    model: provider?.model ?? "",
+  });
+  audit("local", `bubble show provider=${provider?.name ?? "none"} mode=${getMode()}`, true);
 }
