@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, ExternalLink, Heart, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage } from '../lib/brain';
-import type { PhoneLink } from '../lib/phone';
+import { onPhone, speakNative, type PhoneLink } from '../lib/phone';
 import { NOTES, type Notes } from '../lib/releaseNotes';
 import type { License } from '../lib/license';
 import type { Settings } from '../pages/AssistantPage';
@@ -33,9 +33,9 @@ const TITLES: Record<SettingsPage, string> = {
   notes: 'What’s new',
 };
 const LANGS: Record<Settings['lang'], string> = {
-  'en-IN': 'English (India)',
-  'en-GB': 'English (UK)',
+  'en-GB': 'English (UK) — default',
   'en-US': 'English (US)',
+  'en-IN': 'English (India)',
   'hi-IN': 'Hindi',
   'pt-BR': 'Português (Brasil)',
 };
@@ -152,7 +152,7 @@ export function PhoneSettings(p: Props) {
           <>
             <label>
               Language you speak
-              <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
+              <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'], voiceLangChosen: true })}>
                 {(Object.keys(LANGS) as Settings['lang'][]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
               </select>
             </label>
@@ -173,7 +173,7 @@ export function PhoneSettings(p: Props) {
                 Voice
                 <select value={s.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
                   <option value="">Auto (best British voice)</option>
-                  {p.phoneVoices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
+                  {[...p.phoneVoices].filter((v) => /^en/i.test(v.lang)).sort((a, b) => (/en-GB/i.test(a.lang) ? 0 : /en-US/i.test(a.lang) ? 1 : 2) - (/en-GB/i.test(b.lang) ? 0 : /en-US/i.test(b.lang) ? 1 : 2) || a.name.localeCompare(b.name)).map((v) => <option key={v.name} value={v.name}>{v.name} · {/en-GB/i.test(v.lang) ? 'English (UK)' : /en-US/i.test(v.lang) ? 'English (US)' : v.lang}</option>)}
                 </select>
               </label>
             ) : (
@@ -188,6 +188,14 @@ export function PhoneSettings(p: Props) {
               <span>Speaking speed <output>{s.rate.toFixed(2)}×</output></span>
               <input type="range" min="0.7" max="1.5" step="0.05" value={s.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
+            <Card>
+              <Row name="Preview voice" now="Hear the current voice and language" onClick={() => {
+                const line = 'Hello, I am Docktron. This is my voice.';
+                if (onPhone()) void speakNative(line, s.lang, male, s.rate).catch(() => undefined);
+                else if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(line); u.lang = s.lang; u.rate = s.rate; speechSynthesis.speak(u); }
+              }} />
+              <Row name="Reset to UK default" now="English (UK), standard voice" onClick={() => update({ lang: 'en-GB', voiceLangChosen: false, browserVoice: '', kokoroVoice: 'bm_george' })} />
+            </Card>
             <Card>
               <Switch name="Say “Docktron” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
             </Card>
