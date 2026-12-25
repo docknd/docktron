@@ -20,7 +20,7 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.docknd.docktron"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
@@ -78,6 +78,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3") // reads the PC's link code
     // Gemma on the phone. 0.17+ needs a newer Kotlin than this project has.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    // GGUF models on the phone (llama.cpp via Llamatik). Needs minSdk 26.
+    implementation("com.llamatik:library:1.10.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
