@@ -19,6 +19,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.speech.RecognitionListener
+import android.speech.tts.TextToSpeech
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
@@ -45,6 +46,8 @@ class WakeService : Service() {
     private var engine: String = ENGINE_KWS
     private var sensitivity: Float = 0.5f
     private var autoOffMinutes: Int = 0
+    private var greeting: String = ""
+    private var tts: TextToSpeech? = null
     private var lastTriggerAt = 0L
     private var restartPending: Runnable? = null
     private var autoOffPending: Runnable? = null
@@ -69,11 +72,13 @@ class WakeService : Service() {
             ?: prefs.getFloat(KEY_SENSITIVITY, 0.5f)
         autoOffMinutes = intent?.getIntExtra(EXTRA_AUTO_OFF, -1)?.takeIf { it >= 0 }
             ?: prefs.getInt(KEY_AUTO_OFF, 0)
+        greeting = intent?.getStringExtra(EXTRA_GREETING) ?: prefs.getString(KEY_GREETING, "") ?: ""
         prefs.edit()
             .putString(KEY_PHRASE, phrase)
             .putString(KEY_ENGINE, engine)
             .putFloat(KEY_SENSITIVITY, sensitivity)
             .putInt(KEY_AUTO_OFF, autoOffMinutes)
+            .putString(KEY_GREETING, greeting)
             .apply()
         currentPhrase = phrase
         currentEngine = engine
@@ -328,6 +333,9 @@ class WakeService : Service() {
             .trim()
 
     private fun onWakePhrase(heard: String) {
+        pendingAction = PENDING_WAKE
+        pendingAt = System.currentTimeMillis()
+        if (greeting.isNotBlank()) speakGreeting(greeting)
         ensureChannels()
         val open = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -358,6 +366,22 @@ class WakeService : Service() {
         }
     }
 
+    /** Speak the greeting in a standard UK voice, like "Yes, Ahmad?" */
+    private fun speakGreeting(text: String) {
+        try {
+            val engine = tts ?: TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.language = Locale.UK
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "docktron-greeting")
+                }
+            }.also { tts = it }
+            if (engine.language != null) {
+                engine.language = Locale.UK
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "docktron-greeting")
+            }
+        } catch (_: Exception) { }
+    }
+
     private fun stopListening() {
         listening = false
         kwsRunning = false
@@ -386,6 +410,10 @@ class WakeService : Service() {
         const val EXTRA_ENGINE = "engine"
         const val EXTRA_SENSITIVITY = "sensitivity"
         const val EXTRA_AUTO_OFF = "autoOffMinutes"
+        const val EXTRA_GREETING = "greeting"
+        const val PENDING_WAKE = "wake"
+        const val PENDING_ASSIST = "assist"
+        const val PENDING_ASSIST_READY = "assist-ready"
         const val ENGINE_KWS = "kws"
         const val ENGINE_RECOGNISER = "recogniser"
         const val PREFS = "docktron_wake"
@@ -393,6 +421,7 @@ class WakeService : Service() {
         const val KEY_ENGINE = "engine"
         const val KEY_SENSITIVITY = "sensitivity"
         const val KEY_AUTO_OFF = "autoOffMinutes"
+        const val KEY_GREETING = "greeting"
         const val DEFAULT_PHRASE = "hey docktron"
         private const val CHANNEL = "docktron-wake"
         private const val ALERT_CHANNEL = "docktron-wake-alerts"
@@ -408,5 +437,8 @@ class WakeService : Service() {
         @Volatile var detections: Int = 0
         @Volatile var lastDetectionAt: Long = 0
         @Volatile var lastKeyword: String = ""
+        /** "wake" | "assist" waiting for the app to pick up (auto-listen). */
+        @Volatile var pendingAction: String = ""
+        @Volatile var pendingAt: Long = 0
     }
 }
