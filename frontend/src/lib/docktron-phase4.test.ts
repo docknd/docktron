@@ -22,6 +22,7 @@ describe("docktron voice settings", () => {
     expect(v.wakeEnabled).toBe(false);
     expect(v.wakePhrase).toContain("Hey");
     expect(setVoiceSettings({ lang: "ur-PK" }).lang).toBe("ur-PK");
+    expect(v.lang).toBe("en-GB"); // standard UK English by default, never en-IN
   });
   it("transcripts collect and export SRT", () => {
     addTranscriptLine("first line");
