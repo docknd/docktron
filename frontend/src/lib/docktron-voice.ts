@@ -14,11 +14,13 @@ export interface VoiceSettings {
   lang: string; rate: number; male: boolean; voiceName: string; // '' = standard UK/US voice, auto
   wakeEnabled: boolean; wakePhrase: string; handsFree: boolean;
   wakeEngine: "kws" | "recogniser"; wakeSensitivity: number; wakeAutoOffMinutes: number;
+  wakeGreeting: boolean; wakeAutoListen: boolean; userName: string;
 }
 const KEY = "docktron.voice";
 const DEFAULTS: VoiceSettings = {
   lang: "en-GB", rate: 1, male: true, voiceName: "", wakeEnabled: false, wakePhrase: "", handsFree: false,
   wakeEngine: "kws", wakeSensitivity: 0.5, wakeAutoOffMinutes: 0,
+  wakeGreeting: true, wakeAutoListen: true, userName: "",
 };
 export function getVoiceSettings(): VoiceSettings {
   try {
@@ -132,6 +134,29 @@ export function wakeKeywordParams(sensitivity: number): { boost: number; thresho
   return { boost: 1 + v * 1.5, threshold: 0.4 - v * 0.25 };
 }
 
+/** Wake/assist summon waiting for the app ("" when none). Reading clears it. */
+export async function wakePending(): Promise<{ action: string; at: number }> {
+  try {
+    const r = await nativeInvoke<{ action?: string; at?: number }>(`${EXTRA_PLUGIN}|wakePending`);
+    return { action: r?.action ?? "", at: r?.at ?? 0 };
+  } catch { return { action: "", at: 0 }; }
+}
+
+export interface AssistantRole { held: boolean; available: boolean }
+export async function assistantStatus(): Promise<AssistantRole> {
+  try {
+    const r = await nativeInvoke<AssistantRole>(`${EXTRA_PLUGIN}|assistantStatus`);
+    return { held: !!r?.held, available: !!r?.available };
+  } catch { return { held: false, available: false }; }
+}
+/** Ask Android to make Docktron the default assistant (system dialog). */
+export async function assistantRequest(): Promise<AssistantRole> {
+  try {
+    const r = await nativeInvoke<AssistantRole>(`${EXTRA_PLUGIN}|assistantRequest`);
+    return { held: !!r?.held, available: !!r?.available };
+  } catch { return { held: false, available: false }; }
+}
+
 /** Download the on-device wake-word model (~16 MB, one time). Native only. */
 export async function wakeModelDownload(): Promise<WakeStatus> {
   await nativeInvoke(`${EXTRA_PLUGIN}|wakeModelDownload`);
@@ -151,6 +176,9 @@ export async function wakeStart(phrase?: string): Promise<WakeStatus> {
     engine: settings.wakeEngine,
     sensitivity: settings.wakeSensitivity,
     autoOffMinutes: settings.wakeAutoOffMinutes,
+    greeting: settings.wakeGreeting
+      ? `Yes${settings.userName.trim() ? `, ${settings.userName.trim()}` : ""}?`
+      : "",
   });
   setVoiceSettings({ wakeEnabled: true, wakePhrase });
   audit("local", `wake word start "${wakePhrase}"`, true);
