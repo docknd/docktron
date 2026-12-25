@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  addTranscriptLine, getVoiceSettings, listTranscripts, listenOnce,
-  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, type Transcript, type VoiceSettings,
+  addTranscriptLine, getVoiceSettings, listNativeVoices, listTranscripts, listenOnce, resetVoiceToDefault,
+  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, type NativeVoice, type Transcript, type VoiceSettings,
 } from "../../lib/docktron-voice";
 import {
   MODEL_CATALOGUE, PROVIDER_PRESETS, activePal, addPal, addProvider, listPals,
@@ -32,6 +32,8 @@ export function Phase4Panel() {
   const [gemma, setGemma] = useState<GemmaStatus | null>(null);
   const [deviceRam, setDeviceRam] = useState(8);
   const [status, setStatus] = useState("");
+  const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
+  useEffect(() => { void listNativeVoices().then(setNativeVoices); }, []);
 
   const refreshGemma = () => {
     invoke<GemmaStatus>("plugin:docktronbrain|gemmastatus").then(setGemma).catch(() => setGemma(null));
@@ -61,7 +63,8 @@ export function Phase4Panel() {
         <Row>
           <label style={{ fontSize: 13 }}>Language{" "}
             <select value={voice.lang} onChange={(e) => patchVoice({ lang: e.target.value })}>
-              <option value="en-GB">English (UK)</option><option value="ar-SA">Arabic</option>
+              <option value="en-GB">English (UK) — default</option><option value="en-US">English (US)</option>
+              <option value="en-IN">English (India)</option><option value="ar-SA">Arabic</option>
               <option value="ur-PK">Urdu</option><option value="bn-BD">Bengali</option><option value="es-ES">Spanish</option>
             </select>
           </label>
@@ -70,6 +73,16 @@ export function Phase4Panel() {
           </label>
           <label style={{ fontSize: 13 }}><input type="checkbox" checked={voice.male} onChange={(e) => patchVoice({ male: e.target.checked })} /> Male voice</label>
           <label style={{ fontSize: 13 }}><input type="checkbox" checked={voice.handsFree} onChange={(e) => patchVoice({ handsFree: e.target.checked })} /> Hands-free loop</label>
+        </Row>
+        <Row>
+          <label style={{ fontSize: 13 }}>Voice{" "}
+            <select value={voice.voiceName} onChange={(e) => patchVoice({ voiceName: e.target.value })}>
+              <option value="">Auto (standard UK, then US)</option>
+              {nativeVoices.map((v) => <option key={v.name} value={v.name}>{v.name} · {/en[-_]GB/i.test(v.lang) ? "English (UK)" : /en[-_]US/i.test(v.lang) ? "English (US)" : v.lang}</option>)}
+            </select>
+          </label>
+          <GhostBtn onClick={() => void run(async () => speak("Hello, I am Docktron. This is my voice."))}>Preview voice</GhostBtn>
+          <GhostBtn onClick={() => setVoice(resetVoiceToDefault())}>Reset to UK default</GhostBtn>
         </Row>
         <Row>
           <label style={{ fontSize: 13 }}><input type="checkbox" checked={voice.wakeEnabled} onChange={(e) => patchVoice({ wakeEnabled: e.target.checked })} /> Wake phrase (opt-in)</label>
