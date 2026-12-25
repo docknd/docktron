@@ -70,6 +70,17 @@ fn bubble<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Docktron notification triage inbox (Phase 2).
+fn notify<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("docktronnotify")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "NotificationPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -79,6 +90,7 @@ pub fn run() {
         .plugin(command())
         .plugin(update())
         .plugin(bubble())
+        .plugin(notify())
         .run(tauri::generate_context!())
         .expect("error while running Ultron");
 }
