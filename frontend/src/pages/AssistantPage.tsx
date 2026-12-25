@@ -32,6 +32,7 @@ import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type BrainErrorDetail, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { ErrorReportPanel } from '../components/ErrorReportPanel';
+import { getVoiceSettings, wakePending } from '../lib/docktron-voice';
 import type { ErrorReportInput } from '../lib/errorReport';
 
 /**
@@ -1520,6 +1521,21 @@ export function AssistantPage() {
     } else if (streamRef.current) stopMic();
     else void startMic();
   }, [interrupt, resume, startMic, stopMic]);
+
+  // Wake word / default-assistant summon: answer back, then listen.
+  useEffect(() => {
+    if (!onPhone()) return;
+    const t = window.setInterval(() => {
+      void wakePending().then(({ action, at }) => {
+        if ((action !== 'wake' && action !== 'assist') || Date.now() - at > 30_000) return;
+        if (!getVoiceSettings().wakeAutoListen) return;
+        phoneEarsRef.current = true;
+        // Let the spoken greeting finish before opening the microphone.
+        window.setTimeout(() => resumeRef.current(), action === 'wake' ? 1400 : 200);
+      });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, []);
 
   const ask = (t: string) => {
     interrupt();
