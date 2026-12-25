@@ -7,12 +7,14 @@ import { Phase1Panel } from "../components/docktron/Phase1Panel";
 import { Phase2Panel } from "../components/docktron/Phase2Panel";
 import { Phase3Panel } from "../components/docktron/Phase3Panel";
 import { Phase4Panel } from "../components/docktron/Phase4Panel";
+import { Phase5Panel } from "../components/docktron/Phase5Panel";
 
 export const DOCKTRON_TABS = [
   { id: "presence", labelKey: "presence" },
   { id: "browser", labelKey: "browser" },
   { id: "connectors", labelKey: "connectors" },
   { id: "voice", labelKey: "voice" },
+  { id: "life", labelKey: "life" },
 ] as const;
 export type DocktronTab = (typeof DOCKTRON_TABS)[number]["id"];
 
@@ -42,6 +44,7 @@ export function DocktronPage() {
       {tab === "browser" ? <Phase2Panel /> : null}
       {tab === "connectors" ? <Phase3Panel /> : null}
       {tab === "voice" ? <Phase4Panel /> : null}
+      {tab === "life" ? <Phase5Panel /> : null}
     </div>
   );
 }
