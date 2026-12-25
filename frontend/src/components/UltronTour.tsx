@@ -2,24 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Mic, Square } from 'lucide-react';
 import { authHeaders } from '../lib/api';
 
-/** First-run tour of the Ultron window; step VOICE records the owner's voiceprint. */
+/** First-run tour of the Docktron window; step VOICE records the owner's voiceprint. */
 export const VOICE = 4;
 const MAX_MS = 10000;
 
 type Clip = { blob: Blob; secs: number };
 type Voice = { lines: string[]; enrolled: boolean } | null;
 
-// What Ultron can do, grouped, with something to say for each (matches its tools).
+// What Docktron can do, grouped, with something to say for each (matches its tools).
 const SKILLS: Array<[string, string, string]> = [
-  ['Everyday', 'Weather, web search, news, reminders, your Google Calendar, a morning brief', '“Ultron, remind me at 6 to call mom”'],
-  ['Mail', 'Reads your unread Gmail and drafts replies; nothing is sent until you say yes', '“Ultron, any new email?”'],
-  ['Your PC', 'Opens and closes apps and sites, finds and moves files, music and volume, brightness, lock, sleep, startup apps, clean temp files', '“Ultron, open Spotify and turn the volume up”'],
-  ['Screen and browser', 'Reads what is on your screen, drives a browser (open, click, type, read pages)', '“Ultron, what is on my screen?”'],
-  ['System', 'Live CPU, memory, graphics and app usage; a full system check scored in percent', '“Ultron, system check please”'],
-  ['Memory', 'Remembers facts you tell it, recalls or forgets them', '“Ultron, remember I live in Pune”'],
-  ['Itself', 'Runs its own regression tests, checks the health of your PC, and restarts itself', '“Ultron, run a self test”'],
-  ['Security', 'Bug-bounty recon on programs you are authorized for, with findings and a report', '“Ultron, start a bug bounty on example.com”'],
-  ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Ultron, learn my voice” · “forget my voice”'],
+  ['Everyday', 'Weather, web search, news, reminders, your Google Calendar, a morning brief', '“Docktron, remind me at 6 to call mom”'],
+  ['Mail', 'Reads your unread Gmail and drafts replies; nothing is sent until you say yes', '“Docktron, any new email?”'],
+  ['Your PC', 'Opens and closes apps and sites, finds and moves files, music and volume, brightness, lock, sleep, startup apps, clean temp files', '“Docktron, open Spotify and turn the volume up”'],
+  ['Screen and browser', 'Reads what is on your screen, drives a browser (open, click, type, read pages)', '“Docktron, what is on my screen?”'],
+  ['System', 'Live CPU, memory, graphics and app usage; a full system check scored in percent', '“Docktron, system check please”'],
+  ['Memory', 'Remembers facts you tell it, recalls or forgets them', '“Docktron, remember I live in Pune”'],
+  ['Itself', 'Runs its own regression tests, checks the health of your PC, and restarts itself', '“Docktron, run a self test”'],
+  ['Security', 'Bug-bounty recon on programs you are authorized for, with findings and a report', '“Docktron, start a bug bounty on example.com”'],
+  ['Your voice', 'Answers only your voice once it has learned it. Reset it any time in Settings', '“Docktron, learn my voice” · “forget my voice”'],
 ];
 
 /** Asks the server for the voice state until it answers: the window can open before the
@@ -46,7 +46,7 @@ export function loadVoice(onOk: (v: NonNullable<Voice>) => void, onErr: (why: st
   };
 }
 
-export function UltronTour({ start, onClose }: { start: number; onClose: () => void }) {
+export function DocktronTour({ start, onClose }: { start: number; onClose: () => void }) {
   const [step, setStep] = useState(start);
   const [voice, setVoice] = useState<Voice>(null);
   const [voiceErr, setVoiceErr] = useState('');
@@ -54,7 +54,7 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
   const steps = ['Welcome', 'Talking', 'What I can do', 'Your screen', 'Your voice', 'Ready'];
   const last = step === steps.length - 1;
   // Skipping or finishing without a voiceprint still asks for one (it's what keeps
-  // Ultron from obeying its own voice, videos and other people). "Later" on that step closes.
+  // Docktron from obeying its own voice, videos and other people). "Later" on that step closes.
   const close = () => (voice && !voice.enrolled && step !== VOICE ? setStep(VOICE) : onClose());
   return (
     <div className="jv-scrim jv-tour-scrim">
@@ -65,7 +65,7 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
         <small className="jv-tour-count">Step {step + 1} of {steps.length} · {steps[step]}</small>
         {step === 0 && (
           <>
-            <h2>I'm Ultron</h2>
+            <h2>I'm Docktron</h2>
             <p>Your assistant on this PC. I answer questions, run your PC, read your mail, set reminders and check on your system, all by voice.</p>
             <p>This quick setup shows you around and learns your voice, so I only take orders from you. It takes about a minute.</p>
           </>
@@ -74,7 +74,7 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
           <>
             <h2>Talking to me</h2>
             <ul>
-              <li>Start with <b>“Ultron”</b>, then ask. For a minute after I answer, just keep talking.</li>
+              <li>Start with <b>“Docktron”</b>, then ask. For a minute after I answer, just keep talking.</li>
               <li>Press <kbd>Space</kbd>, click the orb, or toggle <b>Hands-free</b> to listen without pressing a button.</li>
               <li>Talk over me, or say <b>“stop”</b>, to cut me off.</li>
               <li>Prefer typing? Use the box at the bottom.</li>
@@ -112,9 +112,9 @@ export function UltronTour({ start, onClose }: { start: number; onClose: () => v
             <h2>You're set</h2>
             <p>Try saying:</p>
             <ul>
-              <li>“Ultron, what's the weather?”</li>
-              <li>“Ultron, system check please.”</li>
-              <li>“Ultron, remind me in ten minutes to stretch.”</li>
+              <li>“Docktron, what's the weather?”</li>
+              <li>“Docktron, system check please.”</li>
+              <li>“Docktron, remind me in ten minutes to stretch.”</li>
             </ul>
             <p>Press <kbd>Space</kbd> or turn on <b>Hands-free</b> below the orb to start listening.</p>
           </>

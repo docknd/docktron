@@ -8,6 +8,7 @@ import { Phase2Panel } from "../components/docktron/Phase2Panel";
 import { Phase3Panel } from "../components/docktron/Phase3Panel";
 import { Phase4Panel } from "../components/docktron/Phase4Panel";
 import { Phase5Panel } from "../components/docktron/Phase5Panel";
+import { EssentialsPanel } from "../components/docktron/EssentialsPanel";
 
 export const DOCKTRON_TABS = [
   { id: "presence", labelKey: "presence" },
@@ -15,6 +16,7 @@ export const DOCKTRON_TABS = [
   { id: "connectors", labelKey: "connectors" },
   { id: "voice", labelKey: "voice" },
   { id: "life", labelKey: "life" },
+  { id: "essentials", labelKey: "presence" },
 ] as const;
 export type DocktronTab = (typeof DOCKTRON_TABS)[number]["id"];
 
@@ -37,7 +39,7 @@ export function DocktronPage() {
             border: "1px solid var(--color-border)",
             background: tab === x.id ? "var(--color-accent)" : "transparent",
             color: tab === x.id ? "#fff" : "inherit",
-          }}>{t(x.labelKey, lang)}</button>
+          }}>{x.id === "essentials" ? "Essentials" : t(x.labelKey, lang)}</button>
         ))}
       </nav>
       {tab === "presence" ? <Phase1Panel /> : null}
@@ -45,6 +47,7 @@ export function DocktronPage() {
       {tab === "connectors" ? <Phase3Panel /> : null}
       {tab === "voice" ? <Phase4Panel /> : null}
       {tab === "life" ? <Phase5Panel /> : null}
+      {tab === "essentials" ? <EssentialsPanel /> : null}
     </div>
   );
 }

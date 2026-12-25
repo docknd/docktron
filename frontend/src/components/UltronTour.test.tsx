@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { VoiceLines } from './UltronTour';
+import { VoiceLines } from './DocktronTour';
 
-const LINES = ['Ultron, what is the weather?', 'Ultron, open my email.', 'Ultron, set a timer.'];
+const LINES = ['Docktron, what is the weather?', 'Docktron, open my email.', 'Docktron, set a timer.'];
 
 const show = (props: Partial<Parameters<typeof VoiceLines>[0]> = {}) =>
   renderToStaticMarkup(

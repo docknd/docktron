@@ -1,4 +1,4 @@
-/** Tasks you teach Ultron on the phone: you do it once, PilotService.kt does it again. No AI is involved. */
+/** Tasks you teach Docktron on the phone: you do it once, PilotService.kt does it again. No AI is involved. */
 import { invoke } from '@tauri-apps/api/core';
 import { errorText } from './brain';
 
@@ -6,10 +6,10 @@ export type Lesson = { name: string; steps: string[] };
 export type Task = { do: 'learn' | 'replay' | 'unlearn'; name: string } | { do: 'list' };
 
 export const lessons = (): Promise<Lesson[]> =>
-  invoke<{ lessons: Lesson[] }>('plugin:ultronpilot|lessons').then((r) => r.lessons, () => []);
-export const unlearn = (name: string) => invoke('plugin:ultronpilot|unlearn', { name }).catch(() => undefined);
+  invoke<{ lessons: Lesson[] }>('plugin:docktronpilot|lessons').then((r) => r.lessons, () => []);
+export const unlearn = (name: string) => invoke('plugin:docktronpilot|unlearn', { name }).catch(() => undefined);
 
-const CALL = /^[^\p{L}\p{M}\p{N}]*((hey|ok|okay)\s+)?(ultron[\s,.!]+)?((please|can you|could you)\s+)*|([\s,]+(please|ultron|sir))*[^\p{L}\p{M}\p{N}]*$/giu;
+const CALL = /^[^\p{L}\p{M}\p{N}]*((hey|ok|okay)\s+)?(docktron[\s,.!]+)?((please|can you|could you)\s+)*|([\s,]+(please|docktron|sir))*[^\p{L}\p{M}\p{N}]*$/giu;
 const plain = (s: string) => s.replace(CALL, '').trim();
 const key = (s: string) => plain(s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
@@ -32,7 +32,7 @@ export function parseTask(said: string, known: string[]): Task | null {
   return name ? { do: 'replay', name } : null;
 }
 
-/** Does it; resolves to what Ultron says. */
+/** Does it; resolves to what Docktron says. */
 export async function runTask(task: Task, known: Lesson[], signal: AbortSignal): Promise<string> {
   if (task.do === 'list')
     return known.length ? `You taught me: ${known.map((l) => l.name).join(', ')}.` : 'Nothing yet. Say “Let me teach you to…” and do it once, I’ll watch.';
@@ -40,10 +40,10 @@ export async function runTask(task: Task, known: Lesson[], signal: AbortSignal):
     await unlearn(task.name);
     return `Forgotten: ${task.name}.`;
   }
-  const halt = () => void invoke('plugin:ultronpilot|halt').catch(() => undefined);
+  const halt = () => void invoke('plugin:docktronpilot|halt').catch(() => undefined);
   signal.addEventListener('abort', halt);
   try {
-    return (await invoke<{ said: string }>(`plugin:ultronpilot|${task.do}`, { name: task.name })).said;
+    return (await invoke<{ said: string }>(`plugin:docktronpilot|${task.do}`, { name: task.name })).said;
   } catch (e) {
     return errorText(e) === 'off' ? 'Pilot is switched off in Android’s Accessibility settings.' : 'That didn’t work. Please try again.';
   } finally {

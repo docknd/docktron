@@ -1,5 +1,5 @@
 /**
- * Error details + one-click issue reporting for Ultron's UI errors.
+ * Error details + one-click issue reporting for Docktron's UI errors.
  *
  * Captures the last browser console errors/warnings on the page, builds a
  * markdown report (error, model, backend, diagnostics, console), and offers
@@ -9,8 +9,8 @@
  *
  * Manual extraction (when the page can't help):
  *   1. Open DevTools (F12) -> Console tab; errors are in red.
- *   2. Or run in the Console: window.__ultronConsole.get()
- *   3. Or paste `window.__ultronConsole.issue()` to get the full markdown report.
+ *   2. Or run in the Console: window.__docktronConsole.get()
+ *   3. Or paste `window.__docktronConsole.issue()` to get the full markdown report.
  */
 
 export type ConsoleEntry = {
@@ -76,12 +76,12 @@ export function installConsoleCapture(): void {
   }
   const target = typeof window !== 'undefined' ? window : globalThis;
   Object.assign(target, {
-    __ultronConsole: {
+    __docktronConsole: {
       get: () => [...entries],
       clear: () => {
         entries.length = 0;
       },
-      issue: () => buildIssueBody({ message: 'Manual report from window.__ultronConsole.issue()' }),
+      issue: () => buildIssueBody({ message: 'Manual report from window.__docktronConsole.issue()' }),
     },
   });
 }
@@ -208,11 +208,11 @@ export function buildIssueBody(
     lines.push(redactSecrets(formatConsoleEntries(opts.consoleEntries || getConsoleEntries()).slice(0, 12000)));
     lines.push('```');
   }
-  lines.push('', '---', '_Reported from the Ultron HUD error panel._');
+  lines.push('', '---', '_Reported from the Docktron HUD error panel._');
   return lines.join('\n');
 }
 
-export const ISSUE_NEW_URL = 'https://github.com/codeWithNitish01/OpenUltron/issues/new';
+export const ISSUE_NEW_URL = 'https://github.com/docknd/docktron/issues/new';
 
 /** GitHub stops accepting a prefilled body well before this (a long URL 414s). */
 export const ISSUE_URL_BUDGET = 6000;
@@ -230,7 +230,7 @@ export function buildIssueLink(
   report: ErrorReportInput,
   opts: { consoleEntries?: ConsoleEntry[]; includeConsole?: boolean } = {},
 ): { url: string; shortened: boolean } {
-  const title = `[UI error] ${redactSecrets(report.message || 'Ultron error').slice(0, 90)}`;
+  const title = `[UI error] ${redactSecrets(report.message || 'Docktron error').slice(0, 90)}`;
   const full = buildIssueBody(report, opts);
   const url = (body: string) =>
     `${ISSUE_NEW_URL}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;

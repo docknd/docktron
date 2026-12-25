@@ -82,7 +82,7 @@ export async function copyPcKeys(address: string, key: string, includePaid = fal
   try {
     const query = includePaid ? '?paid=1' : '';
     const r = await fetch(`${address}/v1/ultron/phone/keys${query}`, {
-      headers: { 'X-Ultron-Phone': key },
+      headers: { 'X-Docktron-Phone': key },
       signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return false;
@@ -170,11 +170,11 @@ async function* native(command: string, args: object, signal: AbortSignal): Asyn
     wake();
   };
   const stop = () => {
-    void invoke('plugin:ultronbrain|aistop').catch(() => undefined);
+    void invoke('plugin:docktronbrain|aistop').catch(() => undefined);
     wake();
   };
   signal.addEventListener('abort', stop);
-  invoke(`plugin:ultronbrain|${command}`, { ...args, onData }).catch((e) => {
+  invoke(`plugin:docktronbrain|${command}`, { ...args, onData }).catch((e) => {
     failed = e ?? 'failed';
     wake();
   });
@@ -273,14 +273,14 @@ export async function tryKey(link: PhoneLink, p: Provider, key: string): Promise
 // ---------------------------------------------------------------------- gemma
 export type GemmaState = { state: 'none' | 'loading' | 'waiting' | 'checking' | 'ready' | 'failed'; done: number; lowMemory: boolean };
 export const gemmaState = (): Promise<GemmaState> =>
-  invoke<GemmaState>('plugin:ultronbrain|gemmastatus').catch(() => ({ state: 'none', done: 0, lowMemory: false }) as GemmaState);
+  invoke<GemmaState>('plugin:docktronbrain|gemmastatus').catch(() => ({ state: 'none', done: 0, lowMemory: false }) as GemmaState);
 /** Load Gemma before you ask, when it is the one that will answer. */
 export async function warmGemma(link: PhoneLink): Promise<void> {
   const g = await gemmaState();
   if (g.state !== 'ready' || g.lowMemory) return;
-  if (link.gemmaFirst || !navigator.onLine || !cloudNames(link).length) await invoke('plugin:ultronbrain|gemmawarm').catch(() => undefined);
+  if (link.gemmaFirst || !navigator.onLine || !cloudNames(link).length) await invoke('plugin:docktronbrain|gemmawarm').catch(() => undefined);
 }
-export const gemmaGet = (): Promise<void> => invoke('plugin:ultronbrain|gemmaget');
-export const gemmaDelete = (): Promise<void> => invoke('plugin:ultronbrain|gemmadelete');
-export const openKeyPage = (page: Provider | 'star' | 'problem' | 'releases' | 'privacy' | 'credits'): Promise<void> => invoke('plugin:ultronbrain|open', { page });
-export const pasteKey = async (): Promise<string> => (await invoke<{ text?: string }>('plugin:ultronbrain|paste')).text ?? '';
+export const gemmaGet = (): Promise<void> => invoke('plugin:docktronbrain|gemmaget');
+export const gemmaDelete = (): Promise<void> => invoke('plugin:docktronbrain|gemmadelete');
+export const openKeyPage = (page: Provider | 'star' | 'problem' | 'releases' | 'privacy' | 'credits'): Promise<void> => invoke('plugin:docktronbrain|open', { page });
+export const pasteKey = async (): Promise<string> => (await invoke<{ text?: string }>('plugin:docktronbrain|paste')).text ?? '';

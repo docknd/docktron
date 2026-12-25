@@ -1,5 +1,5 @@
 /**
- * "Is the owner talking?" for one utterance of the Ultron window.
+ * "Is the owner talking?" for one utterance of the Docktron window.
  *
  * Two ways in, one server call: the browser ears keep raw mic audio in a ring
  * buffer, the local Whisper ears keep the recorded clip. Both POST raw 16-bit
@@ -7,7 +7,7 @@
  *
  * The server decides about short clips too: normally they pass (they can't be
  * judged), but while a send/post/PC action waits for a yes they don't (#81).
- * A broken check fails open: it must never make Ultron deaf.
+ * A broken check fails open: it must never make Docktron deaf.
  */
 import { authHeaders } from './api';
 import { hub } from './phone';
@@ -32,10 +32,10 @@ export async function checkOwnerPcm(pcm: Int16Array<ArrayBuffer>, rate: number):
     // like no audio, so it still can't answer a pending yes (#81).
     if (!r.ok && pcm.length) return checkNoAudio();
     const d = await r.json();
-    console.info('[ultron] voice check', d.score);
+    console.info('[docktron] voice check', d.score);
     return { owner: d.owner !== false, short: d.too_short === true };
   } catch (e) {
-    console.warn('[ultron] voice check failed:', e);
+    console.warn('[docktron] voice check failed:', e);
     return OWNER;
   }
 }
@@ -54,7 +54,7 @@ export async function isOwnerBlob(blob: Blob): Promise<Verdict> {
     for (let i = 0; i < data.length; i++) pcm[i] = Math.max(-1, Math.min(1, data[i])) * 32767;
     return await checkOwnerPcm(pcm, 16000);
   } catch (e) {
-    console.warn('[ultron] voice check: could not decode the recording:', e);
+    console.warn('[docktron] voice check: could not decode the recording:', e);
     return checkNoAudio();
   }
 }
@@ -62,7 +62,7 @@ export async function isOwnerBlob(blob: Blob): Promise<Verdict> {
 /** What the window shows for an utterance it didn't act on. */
 export function ignoredNote(said: string, v: Verdict): string {
   return v.short
-    ? `Didn't act on “${said}”: too short to tell it's you. Say a bit more, like “yes, please, Ultron” or “no, cancel that”, or type it.`
+    ? `Didn't act on “${said}”: too short to tell it's you. Say a bit more, like “yes, please, Docktron” or “no, cancel that”, or type it.`
     : `Ignored “${said}” (not your voice).`;
 }
 

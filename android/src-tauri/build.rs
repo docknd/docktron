@@ -12,9 +12,9 @@ fn main() {
     };
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .plugin("ultronvoice", plugin(&["listen", "speak", "stop", "qr"]))
+            .plugin("docktronvoice", plugin(&["listen", "speak", "stop", "qr"]))
             .plugin(
-                "ultronbrain",
+                "docktronbrain",
                 plugin(&[
                     "cloud",
                     "aistop",
@@ -29,11 +29,12 @@ fn main() {
                     "vaultset",
                 ]),
             )
-            .plugin("ultronpilot", plugin(&["state", "allow", "fly", "halt", "learn", "replay", "lessons", "unlearn"]))
-            .plugin("ultroncommand", plugin(&["run", "lookup"]))
-            .plugin("ultronupdate", plugin(&["state", "get", "install"]))
+            .plugin("docktronpilot", plugin(&["state", "allow", "fly", "halt", "learn", "replay", "lessons", "unlearn"]))
+            .plugin("docktroncommand", plugin(&["run", "lookup"]))
+            .plugin("docktronupdate", plugin(&["state", "get", "install"]))
             .plugin("docktronbubble", plugin(&["state", "show", "hide", "allow"]))
-            .plugin("docktronnotify", plugin(&["state", "allow", "list", "clear"])),
+            .plugin("docktronnotify", plugin(&["state", "allow", "list", "clear"]))
+            .plugin("docktronbrowser", plugin(&["open", "navigate", "show", "close", "stop", "state", "back", "forward", "reload", "scroll", "newTab", "switchTab", "closeTab", "cookies", "screenshot", "snapshot", "click", "fill"])),
     )
     .expect("tauri build");
 }

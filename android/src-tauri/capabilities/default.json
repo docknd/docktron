@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "The Ultron HUD: core APIs and the phone own plugins",
+  "description": "The Docktron HUD: core APIs and the phone own plugins",
   "windows": ["main"],
-  "permissions": ["core:default", "ultronvoice:default", "ultronbrain:default", "ultronpilot:default", "ultroncommand:default", "ultronupdate:default", "docktronbubble:default", "docktronnotify:default", "docktronbrowser:default"]
+  "permissions": ["core:default", "docktronvoice:default", "docktronbrain:default", "docktronpilot:default", "docktroncommand:default", "docktronupdate:default", "docktronbubble:default", "docktronnotify:default", "docktronbrowser:default"]
 }

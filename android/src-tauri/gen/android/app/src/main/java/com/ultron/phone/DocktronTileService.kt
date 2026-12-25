@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import android.content.Intent
 import android.os.Build

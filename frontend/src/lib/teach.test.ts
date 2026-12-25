@@ -15,13 +15,13 @@ import { parseTask, runTask } from './teach';
 const known = ['send my report', 'open youtube and play lonely'];
 
 it('knows when you want to teach it', () => {
-  for (const s of ['Let me teach you to send my report', 'Ultron, I’ll show you how to send my report.', 'watch me send my report'])
+  for (const s of ['Let me teach you to send my report', 'Docktron, I’ll show you how to send my report.', 'watch me send my report'])
     expect(parseTask(s, [])).toEqual({ do: 'learn', name: 'send my report' });
   for (const s of ['let me show you my dog', 'I want to teach you my voice', 'teach me French', 'watch this']) expect(parseTask(s, [])).toBeNull();
 });
 
 it('repeats only the task you named', () => {
-  expect(parseTask('Hey Ultron, send my report please!', known)).toEqual({ do: 'replay', name: 'send my report' });
+  expect(parseTask('Hey Docktron, send my report please!', known)).toEqual({ do: 'replay', name: 'send my report' });
   expect(parseTask('do Send my report', known)).toEqual({ do: 'replay', name: 'send my report' });
   expect(parseTask('open YouTube and play Lonely', known)).toEqual({ do: 'replay', name: 'open youtube and play lonely' });
   for (const s of ['send my reports', 'send my report to Asha', 'open youtube', 'forget my sister']) expect(parseTask(s, known)).toBeNull();
@@ -41,7 +41,7 @@ it('hands the task to the phone, and STOP too', async () => {
   const said = runTask({ do: 'replay', name: 'send my report' }, [], stop.signal);
   stop.abort();
   expect(await said).toBe('Done: send my report.');
-  expect(native.calls).toEqual([['plugin:ultronpilot|replay', { name: 'send my report' }], ['plugin:ultronpilot|halt', undefined]]);
+  expect(native.calls).toEqual([['plugin:docktronpilot|replay', { name: 'send my report' }], ['plugin:docktronpilot|halt', undefined]]);
   native.fail = 'off';
   expect(await runTask({ do: 'replay', name: 'x' }, [], new AbortController().signal)).toContain('switched off');
 });

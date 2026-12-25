@@ -1,8 +1,8 @@
 {
-  "name": "ultron-chat",
+  "name": "docktron-chat",
   "private": true,
   "version": "1.0.1",
-  "author": "Nitish",
+  "author": "docknd",
   "type": "module",
   "packageManager": "npm@11.19.0",
   "engines": {

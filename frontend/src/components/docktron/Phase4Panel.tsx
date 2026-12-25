@@ -34,7 +34,7 @@ export function Phase4Panel() {
   const [status, setStatus] = useState("");
 
   const refreshGemma = () => {
-    invoke<GemmaStatus>("plugin:ultronbrain|gemmastatus").then(setGemma).catch(() => setGemma(null));
+    invoke<GemmaStatus>("plugin:docktronbrain|gemmastatus").then(setGemma).catch(() => setGemma(null));
   };
   useEffect(refreshGemma, []);
   const run = async (fn: () => Promise<void>) => {
@@ -90,9 +90,9 @@ export function Phase4Panel() {
           Gemma (LiteRT-LM): {gemma ? `${gemma.state}${gemma.done ? ` · ${Math.round(gemma.done * 100)}%` : ""}${gemma.lowMemory ? " · low-memory phone" : ""}` : "status unavailable here (Android app only)"}
         </p>
         <Row>
-          <Btn onClick={() => void run(async () => { await invoke("plugin:ultronbrain|gemmaget"); refreshGemma(); })}>Download Gemma</Btn>
+          <Btn onClick={() => void run(async () => { await invoke("plugin:docktronbrain|gemmaget"); refreshGemma(); })}>Download Gemma</Btn>
           <GhostBtn onClick={refreshGemma}>Refresh</GhostBtn>
-          <GhostBtn onClick={() => void run(async () => { await invoke("plugin:ultronbrain|gemmadelete"); refreshGemma(); })}>Delete model</GhostBtn>
+          <GhostBtn onClick={() => void run(async () => { await invoke("plugin:docktronbrain|gemmadelete"); refreshGemma(); })}>Delete model</GhostBtn>
           <label style={{ fontSize: 13 }}>Phone RAM (GB){" "}
             <input style={{ ...inputStyle, width: 70 }} type="number" value={deviceRam} onChange={(e) => setDeviceRam(Number(e.target.value) || 8)} />
           </label>

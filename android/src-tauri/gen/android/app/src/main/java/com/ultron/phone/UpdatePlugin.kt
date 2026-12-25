@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import android.app.Activity
 import android.app.DownloadManager
@@ -35,7 +35,7 @@ class UpdateArgs {
 }
 
 /**
- * Ultron's own updates (frontend/src/lib/update.ts finds them): downloads the app from this project's
+ * Docktron's own updates (frontend/src/lib/update.ts finds them): downloads the app from this project's
  * releases on GitHub, and hands it to Android's installer, which asks you. Android itself refuses an
  * update that isn't signed with the key of the app you have.
  */
@@ -43,7 +43,7 @@ class UpdateArgs {
 class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
     private val work = Executors.newSingleThreadExecutor()
     private val downloads = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    private val file get() = File(activity.cacheDir, "update/Ultron.apk") // private: no other app can change it
+    private val file get() = File(activity.cacheDir, "update/Docktron.apk") // private: no other app can change it
 
     /** The version you have, the kinds of phone chip it runs on, and the version waiting to be installed. */
     @Command
@@ -61,9 +61,9 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun get(invoke: Invoke) {
         val a = invoke.parseArgs(UpdateArgs::class.java)
-        if (!UpdateRules.allowed(a.url, a.sha256)) return invoke.reject("That isn't an Ultron update.")
+        if (!UpdateRules.allowed(a.url, a.sha256)) return invoke.reject("That isn't an Docktron update.")
         work.execute {
-            val part = File(activity.cacheDir, "update/Ultron.part")
+            val part = File(activity.cacheDir, "update/Docktron.part")
             try {
                 val id = fetch(a.url, a.mb) { percent -> a.onData.send(JSObject().apply { put("percent", percent) }) }
                 // Checked in the private copy, so nothing can change it afterwards.
@@ -92,11 +92,11 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
 
     /**
      * Android's own DownloadManager fetches it: since Android 15 an app you leave loses its internet after
-     * a few seconds. It goes on when Ultron is closed too, and "Install now" picks it up again.
+     * a few seconds. It goes on when Docktron is closed too, and "Install now" picks it up again.
      */
     private fun fetch(url: String, mb: Long, onPercent: (Int) -> Unit): Long {
         var id = -1L
-        downloads.query(DownloadManager.Query()).use { q -> // only Ultron's own; the AI model is one of them
+        downloads.query(DownloadManager.Query()).use { q -> // only Docktron's own; the AI model is one of them
             while (q.moveToNext()) {
                 val from = q.getString(q.getColumnIndexOrThrow(DownloadManager.COLUMN_URI))
                 val status = q.num(DownloadManager.COLUMN_STATUS).toInt()
@@ -109,11 +109,11 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
             // Room for the download, our checked copy and the installed app.
             if (activity.cacheDir.usableSpace < mb * 3_000_000) throw PhoneFull()
             id = downloads.enqueue(
-                DownloadManager.Request(Uri.parse(url)).setTitle("Ultron update").setDestinationInExternalFilesDir(activity, null, "update.apk"),
+                DownloadManager.Request(Uri.parse(url)).setTitle("Docktron update").setDestinationInExternalFilesDir(activity, null, "update.apk"),
             )
         }
         var last = -1L
-        var still = 0L // milliseconds without a new byte. One look counts 2 s at most: Android may pause Ultron in between
+        var still = 0L // milliseconds without a new byte. One look counts 2 s at most: Android may pause Docktron in between
         var looked = SystemClock.elapsedRealtime()
         while (true) {
             downloads.query(DownloadManager.Query().setFilterById(id)).use { q ->
@@ -138,7 +138,7 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun Cursor.num(column: String) = getLong(getColumnIndexOrThrow(column))
 
-    /** Android shows its own install screen. The first time, it asks to allow installs from Ultron. */
+    /** Android shows its own install screen. The first time, it asks to allow installs from Docktron. */
     @Command
     fun install(invoke: Invoke) {
         if (newer(file, activity.packageManager.getPackageInfo(activity.packageName, 0)) == null) return invoke.reject("Please download the update again.")
@@ -154,7 +154,7 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** The app in that file, if it is a newer Ultron. */
+    /** The app in that file, if it is a newer Docktron. */
     private fun newer(apk: File, mine: PackageInfo): PackageInfo? =
         (if (apk.exists()) activity.packageManager.getPackageArchiveInfo(apk.path, 0) else null)
             ?.takeIf { it.packageName == mine.packageName && PackageInfoCompat.getLongVersionCode(it) > PackageInfoCompat.getLongVersionCode(mine) }
@@ -162,7 +162,7 @@ class UpdatePlugin(private val activity: Activity) : Plugin(activity) {
 
 object UpdateRules {
     const val MAX = 300_000_000L
-    private val FROM = Regex("https://github\\.com/codeWithNitish01/OpenUltron/releases/download/android-v[0-9A-Za-z.-]+/[0-9A-Za-z.-]+\\.apk")
+    private val FROM = Regex("https://github\.com/docknd/docktron/releases/download/v[0-9A-Za-z.-]+/Docktron-debug\.apk")
 
     fun ours(url: String) = FROM.matches(url)
 

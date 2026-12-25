@@ -3,7 +3,7 @@ import { cameraCommand, askedLook, isBlack, lookCommand, shownLook, withImage } 
 
 describe('cameraCommand', () => {
   it.each([
-    ['Ultron, open the front camera.', 'front'],
+    ['Docktron, open the front camera.', 'front'],
     ['switch to the rear camera', 'back'],
     ['use both cameras', 'both'],
     ['vision mode', 'on'],
@@ -26,7 +26,7 @@ describe('cameraCommand', () => {
 describe('lookCommand', () => {
   it.each([
     ['Switch to humanoid.', 'humanoid'],
-    ['Ultron, can you switch to your humanoid form?', 'humanoid'],
+    ['Docktron, can you switch to your humanoid form?', 'humanoid'],
     ['change to human version please', 'humanoid'],
     ['go back to humanoid', 'humanoid'],
     ['turn on the hologram', 'humanoid'],

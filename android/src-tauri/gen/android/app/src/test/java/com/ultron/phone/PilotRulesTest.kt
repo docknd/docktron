@@ -1,6 +1,6 @@
-package com.ultron.phone
+package com.docknd.docktron
 
-import com.ultron.phone.PilotRules.Step
+import com.docknd.docktron.PilotRules.Step
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
