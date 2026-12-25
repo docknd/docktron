@@ -16,10 +16,10 @@ it('has notes for the version being built, newest first', () => {
 
 it('shows what is new once after an update', () => {
   store.set('docktron.setup', '1');
-  expect(unseenNotes('0.2.1-test')?.version).toBe('0.2.1');
-  expect(unseenNotes('0.2.1')?.version).toBe('0.2.1'); // not closed yet
-  notesSeen('0.2.1-test');
-  expect(unseenNotes('0.2.1')).toBeNull();
+  expect(unseenNotes('0.2.2-test')?.version).toBe('0.2.2');
+  expect(unseenNotes('0.2.2')?.version).toBe('0.2.2'); // not closed yet
+  notesSeen('0.2.2-test');
+  expect(unseenNotes('0.2.2')).toBeNull();
   expect(unseenNotes('0.2.0')?.version).toBe('0.2.0');
 });
 
