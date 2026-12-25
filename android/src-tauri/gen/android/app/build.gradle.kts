@@ -19,7 +19,7 @@ android {
     namespace = "com.ultron.phone"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.ultron.phone"
+        applicationId = "com.docknd.docktron"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
