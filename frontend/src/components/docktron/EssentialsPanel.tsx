@@ -53,6 +53,7 @@ export function EssentialsPanel() {
   return (
     <Grid>
       <Section title="Welcome — set up Docktron" hint="One minute, no code. You can change everything later.">
+        <Note>New in 0.3.0: 🫧 bubble mini-chat over any app · 🧩 home-screen widget · 🎙️ opt-in wake word · ⏰ exact reminders · 🧠 GGUF on-device models · 🔍 free job search and news presets (no key) · 📄 PDF/Word document import. Every one has a card at the top of this page — tap a card, land on the feature.</Note>
         {step === 0 && (<>
           <Note>1 of 3 — What should your assistant be called?</Note>
           <Row><input style={{ ...inputStyle, flex: 1 }} value={name} onChange={(e) => setName(e.target.value)} />
@@ -65,7 +66,7 @@ export function EssentialsPanel() {
           ))}</Row>
         </>)}
         {step === 2 && (<>
-          <Note>3 of 3 — Permissions, one by one, only if you want them: Pilot (accessibility) lets Docktron tap/type in apps for you, with STOP and banking apps refused. Bubble shows a floating button over other apps. Notifications lets Docktron summarise alerts on-phone. Nothing is granted automatically.</Note>
+          <Note>3 of 3 — Permissions, one by one, only if you want them: Pilot (accessibility) lets Docktron tap/type in apps for you, with STOP and banking apps refused. Bubble chat floats a mini-chat over other apps. The home-screen widget puts Docktron one tap away (how-to below). Wake word listens for your phrase hands-free — opt-in, and it uses battery while on. Exact reminders need “Alarms &amp; reminders” so they fire on time. Notifications lets Docktron summarise alerts on-phone. Nothing is granted automatically; switch any of these on later from the cards at the top of this page.</Note>
           <Row>
             <GhostBtn onClick={() => void invoke("plugin:docktronpilot|allow").catch(() => setStatus("Phone only."))}>Pilot permission</GhostBtn>
             <GhostBtn onClick={() => void invoke("plugin:docktronbubble|allow").catch(() => setStatus("Phone only."))}>Bubble permission</GhostBtn>
@@ -76,6 +77,16 @@ export function EssentialsPanel() {
         {step === 3 && <Row><GhostBtn onClick={() => setStep(0)}>Run setup again</GhostBtn></Row>}
       </Section>
 
+      <Section id="widget" title="🧩 Home-screen widget" hint="Docktron on your home screen: quick access to chat and your reminders without opening the app first.">
+        <ol style={{ fontSize: 14, paddingInlineStart: 20, margin: "4px 0", display: "grid", gap: 6 }}>
+          <li>Long-press an empty spot on your home screen.</li>
+          <li>Tap <strong>Widgets</strong>.</li>
+          <li>Find <strong>Docktron</strong> in the list and tap it (or long-press it).</li>
+          <li>Drag the widget where you want it, then let go. Resize it by long-pressing and dragging its edges.</li>
+        </ol>
+        <Note>To remove it: long-press the widget and drag it to Remove. If Docktron isn't in the widget list, open Docktron once, then check again — some launchers only list widgets after the app has run. Exact wording varies a little by phone maker.</Note>
+      </Section>
+
       <Section title="Updates" hint="Docktron checks docknd/docktron releases on GitHub. Download & install happens in-app; Android always asks you to confirm — never silent. Your settings and memory stay.">
         <Row>
           <label style={{ fontSize: 14 }}><input type="checkbox" checked={autoUpdate} onChange={(e) => {
@@ -83,7 +94,7 @@ export function EssentialsPanel() {
             localStorage.setItem("docktron.autoUpdate", e.target.checked ? "on" : "off");
           }} /> Check automatically on launch (skipped in Offline mode)</label>
         </Row>
-        <Note>Manual check: Settings → About and help → Check for updates. Current version: {NOTES[0]?.version}</Note>
+        <Note>Manual check: Settings → About and help → Check for updates. Current version: {NOTES[0]?.version} (0.3.0).</Note>
         <Note>Battery: for reminders and briefs to arrive on time, allow Docktron in Android Settings → Apps → Docktron → Battery → Unrestricted. Android may still delay background work — Docktron never promises exact times.</Note>
       </Section>
 
@@ -129,7 +140,7 @@ export function EssentialsPanel() {
       </Section>
 
       <Section title="About & licences" hint="Docktron by docknd — your phone-only assistant.">
-        <Note>Docktron {NOTES[0]?.version}. Built for Ahmad: no cloud account, approvals before send/buy/post/delete, banking and password apps always refused.</Note>
+        <Note>Docktron {NOTES[0]?.version} — version 0.3.0. Built for Ahmad: no cloud account, approvals before send/buy/post/delete, banking and password apps always refused. Keys are kept in the Android Keystore vault on this phone.</Note>
         <Note>Licences: Docktron includes open-source software under the Apache License 2.0 (full text in the repository LICENSE/NOTICE files) and Pilot screen-control code credited to OpenPhoneUse under the MIT License. Those credits are legal requirements, kept here and in the repo — the app itself is Docktron.</Note>
         <h4 style={{ margin: "12px 0 6px" }}>What's new</h4>
         {NOTES.slice(0, 3).map((n) => (
