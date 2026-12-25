@@ -9,6 +9,7 @@ import {
 import { exportFiles, importFiles, listFiles, saveFile, type DocktronFile, type DocktronFileId } from "../../lib/docktron-identity";
 import { DOCKTRON_LANGS, getLang, setLang, t, type DocktronLang } from "../../lib/docktron-i18n";
 import { parseInstant } from "../../lib/docktron-instant";
+import { showBubble } from "../../lib/docktron-voice";
 import { ChatCardView } from "./ChatCards";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
 
@@ -42,7 +43,12 @@ export function Phase1Panel() {
   const refreshLog = () => setLog(getAuditLog());
   const bubble = async (command: string) => {
     try {
-      const r = await invoke<{ state: string }>(`plugin:docktronbubble|${command}`);
+      // showBubble hands the native mini-chat its config (name, mode,
+      // provider); hide/allow go straight to the plugin.
+      if (command === "show") await showBubble();
+      const r = command === "show"
+        ? await invoke<{ state: string }>("plugin:docktronbubble|state")
+        : await invoke<{ state: string }>(`plugin:docktronbubble|${command}`);
       setBubbleState(r.state); audit("local", `bubble ${command}`, true);
     } catch { setBubbleState("not available here (needs the Android app + overlay permission)"); }
     refreshLog();
@@ -119,14 +125,14 @@ export function Phase1Panel() {
         </Row>
       </Section>
 
-      <Section title={t("bubble", lang)} hint="Floating pop-up over other apps (Android overlay). Tap it to open Docktron; drag to move; long-press to hide.">
-        <p style={{ fontSize: 14 }}>State: {bubbleState}</p>
+      <Section id="bubble" title={`${t("bubble", lang)} — mini-chat`} hint="A floating bubble over other apps. Tap it and a mini-chat opens on top of what you're doing: ask a quick question, get the answer, dismiss it — no need to leave the app you're in. Drag the bubble to move it; long-press to hide it.">
         <Row>
-          <Btn onClick={() => void bubble("show")}>Show bubble</Btn>
-          <GhostBtn onClick={() => void bubble("hide")}>Hide</GhostBtn>
+          <Btn big onClick={() => void bubble("show")}>🫧 Show bubble chat</Btn>
+          <GhostBtn onClick={() => void bubble("hide")}>Hide bubble</GhostBtn>
           <GhostBtn onClick={() => void bubble("allow")}>Overlay permission</GhostBtn>
         </Row>
-        <Note>Honest limit: Android requires you to grant “display over other apps” once. The bubble opens the app; it does not host the full chat (that is the assistant-role step, later).</Note>
+        <p style={{ fontSize: 14, marginTop: 10 }}>State: {bubbleState}</p>
+        <Note>First time: tap “Overlay permission” and allow “display over other apps” for Docktron (Android asks once), then “Show bubble chat”. The mini-chat is for quick asks; anything bigger is one tap away in the full app. Banking and password apps stay refused, bubble included.</Note>
       </Section>
 
       <Section title="Instant commands + chat cards" hint="Deterministic, offline, no model. Try: “go offline”, “call yourself Zed”, “remember that…”, “open safety”. Hardware commands (alarm/torch/volume) already work in chat.">
