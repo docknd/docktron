@@ -162,11 +162,14 @@ export function scoreQuiz(questions: QuizQuestion[], answers: string[]): { corre
 // -------------------------------------------------------------------- news
 export interface NewsItem { title: string; link: string; summary: string }
 export function parseRss(xml: string): NewsItem[] {
-  const doc = new DOMParser().parseFromString(xml, "text/xml");
-  return [...doc.querySelectorAll("item")].slice(0, 15).map((item) => ({
-    title: item.querySelector("title")?.textContent ?? "",
-    link: item.querySelector("link")?.textContent ?? "",
-    summary: (item.querySelector("description")?.textContent ?? "").replace(/<[^>]+>/g, "").slice(0, 240),
+  const tag = (block: string, name: string) => {
+    const m = block.match(new RegExp(`<${name}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${name}>`, "i"));
+    return (m?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
+  };
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 15).map((m) => ({
+    title: tag(m[1], "title"),
+    link: tag(m[1], "link"),
+    summary: tag(m[1], "description").slice(0, 240),
   })).filter((n) => n.title);
 }
 export async function fetchNews(feedUrl: string, confirmed: boolean): Promise<NewsItem[]> {

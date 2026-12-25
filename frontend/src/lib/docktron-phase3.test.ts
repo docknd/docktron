@@ -3,6 +3,14 @@ import { CONNECTORS, buildAuthUrl, connectorStatus, gmailComposeUrl, pkceChallen
 import { addMcpServer, setToolAllowed, toolNeedsApproval } from "./docktron-mcp";
 import { addJob, addSpace, csvSheet, dueJobs, htmlDoc, icsEvent, markdownDoc, runJob, runSpace, slidesHtml } from "./docktron-schedule-docs";
 
+const _store = new Map<string, string>();
+(globalThis as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => _store.get(k) ?? null,
+  setItem: (k: string, v: string) => { _store.set(k, v); },
+  removeItem: (k: string) => { _store.delete(k); },
+  clear: () => { _store.clear(); },
+  key: () => null, length: 0,
+} as Storage;
 beforeEach(() => localStorage.clear());
 
 describe("docktron connectors", () => {
