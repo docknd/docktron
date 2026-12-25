@@ -156,7 +156,7 @@ export function ragSearch(query: string, limit = 4, threshold = 0.04): RagHit[] 
 /** Citation block for display; empty hits = the model must abstain. */
 export function citationBlock(hits: RagHit[]): string {
   if (!hits.length) return "No matching passage in your documents — I won't guess. Import the document or rephrase.";
-  return hits.map((h) => `[${h.doc}] §${h.chunkIndex + 1} (score ${h.score.toFixed(2)}): ${h.text.slice(0, 300)}…`).join("\n\n");
+  return hits.map((h, i) => `[${i + 1}] ${h.doc} [${h.doc}] §${h.chunkIndex + 1} (score ${h.score.toFixed(2)}): ${h.text.slice(0, 300)}…`).join("\n\n");
 }
 
 /**
