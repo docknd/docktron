@@ -92,6 +92,18 @@ fn browser<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Docktron extras (v0.3.0): exact reminders, opt-in wake phrase, GGUF models
+/// on the phone (Llamatik), Keystore vault, and the home-screen widget brief.
+fn extra<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("docktronextra")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.docknd.docktron", "ExtraPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -103,6 +115,7 @@ pub fn run() {
         .plugin(bubble())
         .plugin(notify())
         .plugin(browser())
+        .plugin(extra())
         .run(tauri::generate_context!())
         .expect("error while running Docktron");
 }
