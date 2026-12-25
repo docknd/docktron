@@ -49,6 +49,9 @@ class AlarmIdArgs {
 @InvokeArg
 class WakeArgs {
     var phrase: String = ""
+    var engine: String = "kws"
+    var sensitivity: Float = 0.5f
+    var autoOffMinutes: Int = 0
 }
 
 @InvokeArg
@@ -89,7 +92,8 @@ class WidgetBriefArgs {
  * Docktron extras (v0.3.0), plugin "docktronextra":
  *  - alarmSchedule / alarmCancel / alarmStatus / alarmAllow: exact reminders
  *    via AlarmManager (see AlarmReceiver.kt).
- *  - wakeStart / wakeStop / wakeStatus: opt-in wake phrase (see WakeService.kt).
+ *  - wakeStart / wakeStop / wakeStatus / wakeModelDownload: opt-in wake
+ *    phrase, on-device KWS by default (see WakeService.kt, WakeKws.kt).
  *  - ggufDownload / ggufStatus / ggufChat / ggufDelete: GGUF models on the
  *    phone via Llamatik (llama.cpp), stored in filesDir/models.
  *  - vaultSet / vaultGet / vaultDelete: per-key secrets in SharedPreferences,
@@ -105,6 +109,9 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
     private val ggufLock = Any()
     @Volatile private var loadedModel: String = ""
     @Volatile private var pendingWakePhrase: String = WakeService.DEFAULT_PHRASE
+    @Volatile private var pendingWakeEngine: String = WakeService.ENGINE_KWS
+    @Volatile private var pendingWakeSensitivity: Float = 0.5f
+    @Volatile private var pendingWakeAutoOff: Int = 0
 
     // ---------------------------------------------------------------- alarms
     @Command
@@ -171,6 +178,16 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             WakeArgs()
         }
         pendingWakePhrase = args.phrase.takeIf { it.isNotBlank() } ?: WakeService.DEFAULT_PHRASE
+        pendingWakeEngine = if (args.engine == WakeService.ENGINE_RECOGNISER) {
+            WakeService.ENGINE_RECOGNISER
+        } else {
+            WakeService.ENGINE_KWS
+        }
+        pendingWakeSensitivity = args.sensitivity.coerceIn(0f, 1f)
+        pendingWakeAutoOff = args.autoOffMinutes.coerceAtLeast(0)
+        if (pendingWakeEngine == WakeService.ENGINE_KWS && !WakeKws.isReady(activity)) {
+            return invoke.reject("Download the wake-word model first (about 16 MB, one time)")
+        }
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", invoke, "wakeMicAnswered")
             return
@@ -188,6 +205,9 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         val intent = Intent(activity, WakeService::class.java).apply {
             action = WakeService.ACTION_START
             putExtra(WakeService.EXTRA_PHRASE, pendingWakePhrase)
+            putExtra(WakeService.EXTRA_ENGINE, pendingWakeEngine)
+            putExtra(WakeService.EXTRA_SENSITIVITY, pendingWakeSensitivity)
+            putExtra(WakeService.EXTRA_AUTO_OFF, pendingWakeAutoOff)
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -201,6 +221,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().apply {
             put("state", "listening")
             put("phrase", pendingWakePhrase)
+            put("engine", pendingWakeEngine)
         })
     }
 
@@ -220,7 +241,27 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().apply {
             put("state", WakeService.state)
             put("phrase", WakeService.currentPhrase)
+            put("engine", WakeService.currentEngine)
+            put("level", WakeService.level.toDouble())
+            put("detections", WakeService.detections)
+            put("lastDetectionAt", WakeService.lastDetectionAt)
+            put("lastKeyword", WakeService.lastKeyword)
+            put("modelReady", WakeKws.isReady(activity))
+            put("modelState", WakeKws.downloadState)
+            put("modelDone", WakeKws.downloadDone)
+            put("modelTotal", WakeKws.MODEL_BYTES)
+            put("modelError", WakeKws.downloadError)
         })
+    }
+
+    /** Download the on-device wake-word model (~16 MB, checksum-verified). */
+    @Command
+    fun wakeModelDownload(invoke: Invoke) {
+        if (WakeKws.isReady(activity)) {
+            return invoke.resolve(JSObject().apply { put("state", "done") })
+        }
+        work.execute { WakeKws.download(activity) }
+        invoke.resolve(JSObject().apply { put("state", "downloading") })
     }
 
     // ---------------------------------------------------------------- GGUF (Llamatik)
