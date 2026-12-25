@@ -271,7 +271,7 @@ function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
   );
 }
 
-export function DocktronPage() {
+export function AssistantPage() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const settingsRef = useRef(settings);

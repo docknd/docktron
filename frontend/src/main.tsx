@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
-import { DocktronPage } from './pages/DocktronPage';
+import { AssistantPage } from './pages/AssistantPage';
 import { initApiBase } from './lib/api';
 import { onPhone } from './lib/phone';
 import { initAnalytics } from './lib/analytics';
@@ -44,7 +44,7 @@ initApiBase().finally(() => {
       <ErrorBoundary>
         <BrowserRouter>
           {/* The Android app is the Docktron HUD only: no desktop setup, dashboard or updater. */}
-          {onPhone() ? <DocktronPage /> : <App />}
+          {onPhone() ? <AssistantPage /> : <App />}
         </BrowserRouter>
       </ErrorBoundary>
     </StrictMode>,
