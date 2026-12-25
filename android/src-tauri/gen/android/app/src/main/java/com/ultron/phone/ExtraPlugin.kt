@@ -52,6 +52,7 @@ class WakeArgs {
     var engine: String = "kws"
     var sensitivity: Float = 0.5f
     var autoOffMinutes: Int = 0
+    var greeting: String = ""
 }
 
 @InvokeArg
@@ -112,6 +113,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
     @Volatile private var pendingWakeEngine: String = WakeService.ENGINE_KWS
     @Volatile private var pendingWakeSensitivity: Float = 0.5f
     @Volatile private var pendingWakeAutoOff: Int = 0
+    @Volatile private var pendingWakeGreeting: String = ""
 
     // ---------------------------------------------------------------- alarms
     @Command
@@ -185,6 +187,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         }
         pendingWakeSensitivity = args.sensitivity.coerceIn(0f, 1f)
         pendingWakeAutoOff = args.autoOffMinutes.coerceAtLeast(0)
+        pendingWakeGreeting = args.greeting
         if (pendingWakeEngine == WakeService.ENGINE_KWS && !WakeKws.isReady(activity)) {
             return invoke.reject("Download the wake-word model first (about 16 MB, one time)")
         }
@@ -208,6 +211,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(WakeService.EXTRA_ENGINE, pendingWakeEngine)
             putExtra(WakeService.EXTRA_SENSITIVITY, pendingWakeSensitivity)
             putExtra(WakeService.EXTRA_AUTO_OFF, pendingWakeAutoOff)
+            putExtra(WakeService.EXTRA_GREETING, pendingWakeGreeting)
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -252,6 +256,64 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             put("modelTotal", WakeKws.MODEL_BYTES)
             put("modelError", WakeKws.downloadError)
         })
+    }
+
+    /** Wake/assist summon waiting for the app; reading it clears it. */
+    @Command
+    fun wakePending(invoke: Invoke) {
+        val action = WakeService.pendingAction
+        val at = WakeService.pendingAt
+        if (action == WakeService.PENDING_WAKE || action == WakeService.PENDING_ASSIST) {
+            WakeService.pendingAction = ""
+        }
+        invoke.resolve(JSObject().apply {
+            put("action", action)
+            put("at", at)
+        })
+    }
+
+    /** Is Docktron the phone's default assistant? */
+    @Command
+    fun assistantStatus(invoke: Invoke) {
+        var held = false
+        var available = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = activity.getSystemService(android.app.role.RoleManager::class.java)
+            available = rm?.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) == true
+            held = rm?.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT) == true
+        }
+        invoke.resolve(JSObject().apply {
+            put("held", held)
+            put("available", available)
+        })
+    }
+
+    /** Ask Android to make Docktron the default assistant (system dialog). */
+    @Command
+    fun assistantRequest(invoke: Invoke) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val rm = activity.getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) &&
+                    !rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+                ) {
+                    @Suppress("DEPRECATION")
+                    activity.startActivityForResult(
+                        rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT),
+                        7201,
+                    )
+                }
+            } else {
+                activity.startActivity(
+                    Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                )
+            }
+        } catch (_: Exception) {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+            } catch (_: Exception) { }
+        }
+        assistantStatus(invoke)
     }
 
     /** Download the on-device wake-word model (~16 MB, checksum-verified). */
