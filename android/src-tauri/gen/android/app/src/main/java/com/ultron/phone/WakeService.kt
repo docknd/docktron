@@ -13,27 +13,43 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
+import com.k2fsa.sherpa.onnx.KeywordSpotter
 import java.util.Locale
+import kotlin.concurrent.thread
+import kotlin.math.sqrt
 
 /**
- * Docktron wake phrase (v0.3.0), opt-in only: a microphone foreground service
- * that keeps Android's SpeechRecognizer (en-GB) in a restart loop and opens
- * Docktron when it hears the chosen phrase. A persistent notification says
- * it is listening — tap it to stop. Nothing here runs until the user turns
- * it on in Docktron (ExtraPlugin.wakeStart), and the recognizer itself is
- * Android's: on some phones that service uses the network.
+ * Docktron wake phrase, opt-in only. Two engines:
+ *  - "kws" (default, v0.3.1): true on-device keyword spotting via
+ *    sherpa-onnx (see WakeKws.kt). No network, no beeps, no restart gaps.
+ *  - "recogniser" (fallback): Android's SpeechRecognizer in a restart
+ *    loop. Kept for phones where the KWS model is not downloaded; it can
+ *    beep, miss words between restarts, and may use the network.
+ * A persistent notification says it is listening — tap it to stop.
+ * Nothing runs until the user turns it on (ExtraPlugin.wakeStart).
  */
 class WakeService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     @Volatile private var listening = false
     private var phrase: String = DEFAULT_PHRASE
+    private var engine: String = ENGINE_KWS
+    private var sensitivity: Float = 0.5f
+    private var autoOffMinutes: Int = 0
     private var lastTriggerAt = 0L
     private var restartPending: Runnable? = null
+    private var autoOffPending: Runnable? = null
+    @Volatile private var kwsRunning = false
+    private var spotter: KeywordSpotter? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -44,13 +60,23 @@ class WakeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         phrase = intent?.getStringExtra(EXTRA_PHRASE)?.takeIf { it.isNotBlank() }
-            ?: getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_PHRASE, DEFAULT_PHRASE) ?: DEFAULT_PHRASE
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            ?: prefs.getString(KEY_PHRASE, DEFAULT_PHRASE) ?: DEFAULT_PHRASE
+        engine = intent?.getStringExtra(EXTRA_ENGINE)?.takeIf { it.isNotBlank() }
+            ?: prefs.getString(KEY_ENGINE, ENGINE_KWS) ?: ENGINE_KWS
+        sensitivity = intent?.getFloatExtra(EXTRA_SENSITIVITY, -1f)?.takeIf { it >= 0f }
+            ?: prefs.getFloat(KEY_SENSITIVITY, 0.5f)
+        autoOffMinutes = intent?.getIntExtra(EXTRA_AUTO_OFF, -1)?.takeIf { it >= 0 }
+            ?: prefs.getInt(KEY_AUTO_OFF, 0)
+        prefs.edit()
             .putString(KEY_PHRASE, phrase)
+            .putString(KEY_ENGINE, engine)
+            .putFloat(KEY_SENSITIVITY, sensitivity)
+            .putInt(KEY_AUTO_OFF, autoOffMinutes)
             .apply()
         currentPhrase = phrase
+        currentEngine = engine
         ensureChannels()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -68,7 +94,14 @@ class WakeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        if (engine == ENGINE_KWS && !WakeKws.isReady(this)) {
+            // Model not downloaded yet: say so instead of pretending.
+            state = "model-needed"
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (engine != ENGINE_KWS && !SpeechRecognizer.isRecognitionAvailable(this)) {
             state = "unavailable"
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -76,7 +109,17 @@ class WakeService : Service() {
         }
         listening = true
         state = "listening"
-        main.post { begin() }
+        autoOffPending?.let { main.removeCallbacks(it) }
+        if (autoOffMinutes > 0) {
+            val stop = Runnable {
+                stopListening()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            autoOffPending = stop
+            main.postDelayed(stop, autoOffMinutes * 60_000L)
+        }
+        if (engine == ENGINE_KWS) startKws() else main.post { begin() }
         return START_STICKY
     }
 
@@ -111,7 +154,89 @@ class WakeService : Service() {
             .build()
     }
 
-    // ------------------------------------------------------------ recognizer loop
+    // ------------------------------------------------------------ KWS loop (on-device)
+    private fun startKws() {
+        if (kwsRunning) return
+        kwsRunning = true
+        thread(name = "docktron-wake-kws", isDaemon = true) {
+            var record: AudioRecord? = null
+            try {
+                val kws = WakeKws.createSpotter(this, phrase, sensitivity)
+                if (kws == null) {
+                    state = "model-needed"
+                    kwsRunning = false
+                    main.post { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+                    return@thread
+                }
+                spotter = kws
+                val stream = kws.createStream()
+                val minBuf = AudioRecord.getMinBufferSize(
+                    16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                )
+                record = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuf, 16_000),
+                )
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    state = "unavailable"
+                    kwsRunning = false
+                    main.post { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+                    return@thread
+                }
+                record.startRecording()
+                val chunk = ShortArray(1_600) // 100 ms at 16 kHz
+                while (kwsRunning && listening) {
+                    val n = record.read(chunk, 0, chunk.size)
+                    if (n <= 0) continue
+                    val samples = FloatArray(n)
+                    var sumSq = 0.0
+                    for (i in 0 until n) {
+                        val v = chunk[i] / 32768f
+                        samples[i] = v
+                        sumSq += (v * v).toDouble()
+                    }
+                    level = sqrt(sumSq / n).toFloat()
+                    stream.acceptWaveform(samples, 16_000)
+                    while (kws.isReady(stream)) {
+                        kws.decode(stream)
+                        val keyword = kws.getResult(stream).keyword
+                        if (keyword.isNotEmpty()) {
+                            kws.reset(stream)
+                            val now = System.currentTimeMillis()
+                            if (now - lastTriggerAt >= 8_000) {
+                                lastTriggerAt = now
+                                detections += 1
+                                lastDetectionAt = now
+                                lastKeyword = keyword
+                                main.post { chime(); onWakePhrase(phrase) }
+                            }
+                        }
+                    }
+                }
+                try { stream.release() } catch (_: Exception) { }
+            } catch (_: Exception) {
+                if (listening) state = "unavailable"
+            } finally {
+                try { record?.stop() } catch (_: Exception) { }
+                try { record?.release() } catch (_: Exception) { }
+                try { spotter?.release() } catch (_: Exception) { }
+                spotter = null
+                kwsRunning = false
+                level = 0f
+            }
+        }
+    }
+
+    private fun chime() {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+            main.postDelayed({ try { tone.release() } catch (_: Exception) { } }, 400)
+        } catch (_: Exception) { }
+    }
+
+    // ------------------------------------------------------------ recognizer loop (fallback)
     private fun begin() {
         if (!listening) return
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
@@ -235,6 +360,9 @@ class WakeService : Service() {
 
     private fun stopListening() {
         listening = false
+        kwsRunning = false
+        autoOffPending?.let { main.removeCallbacks(it) }
+        autoOffPending = null
         if (state == "listening") state = "stopped"
         restartPending?.let { main.removeCallbacks(it) }
         restartPending = null
@@ -255,8 +383,16 @@ class WakeService : Service() {
         const val ACTION_START = "com.docknd.docktron.WAKE_START"
         const val ACTION_STOP = "com.docknd.docktron.WAKE_STOP"
         const val EXTRA_PHRASE = "phrase"
+        const val EXTRA_ENGINE = "engine"
+        const val EXTRA_SENSITIVITY = "sensitivity"
+        const val EXTRA_AUTO_OFF = "autoOffMinutes"
+        const val ENGINE_KWS = "kws"
+        const val ENGINE_RECOGNISER = "recogniser"
         const val PREFS = "docktron_wake"
         const val KEY_PHRASE = "phrase"
+        const val KEY_ENGINE = "engine"
+        const val KEY_SENSITIVITY = "sensitivity"
+        const val KEY_AUTO_OFF = "autoOffMinutes"
         const val DEFAULT_PHRASE = "hey docktron"
         private const val CHANNEL = "docktron-wake"
         private const val ALERT_CHANNEL = "docktron-wake-alerts"
@@ -266,5 +402,11 @@ class WakeService : Service() {
         /** "stopped" | "listening" | "unavailable" — read by ExtraPlugin.wakeStatus. */
         @Volatile var state: String = "stopped"
         @Volatile var currentPhrase: String = DEFAULT_PHRASE
+        @Volatile var currentEngine: String = ENGINE_KWS
+        /** Live microphone level 0..1 (KWS engine), for the test screen. */
+        @Volatile var level: Float = 0f
+        @Volatile var detections: Int = 0
+        @Volatile var lastDetectionAt: Long = 0
+        @Volatile var lastKeyword: String = ""
     }
 }
