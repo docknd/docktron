@@ -14,6 +14,7 @@ import {
   removeTriageRule, runRoutine, setRoutineEnabled, triage, type Routine, type TriageRule,
 } from "../../lib/docktron-routines";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
+import { AgentBrowserPanel } from "./AgentBrowserPanel";
 
 interface PhoneNotification { app: string; pkg: string; title: string; text: string; at: number }
 
@@ -57,6 +58,7 @@ export function Phase2Panel() {
 
   return (
     <Grid>
+      <AgentBrowserPanel />
       <Section title="Search (your key) + reading panel" hint="BYOK Tavily/Exa/Brave. Gated by the safety centre; results cite their sources. Login/CAPTCHA/payment pages hand off to your browser.">
         <Row>
           <select value={provider} onChange={(e) => setProvider(e.target.value as SearchProvider)}>
