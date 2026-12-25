@@ -31,17 +31,20 @@ import com.google.zxing.qrcode.QRCodeReader
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONArray
+import org.json.JSONObject
 
 @InvokeArg
 class ListenArgs {
-    var lang: String = "en-US"
+    var lang: String = "en-GB"
 }
 
 @InvokeArg
 class SpeakArgs {
     var text: String = ""
-    var lang: String = "en-US"
+    var lang: String = "en-GB"
     var male: Boolean = true
+    var voiceName: String = "" // "" = standard UK/US voice, auto
     var rate: Float = 1f
 }
 
@@ -185,11 +188,19 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
-    private fun choose(t: TextToSpeech, want: Locale, male: Boolean) {
+    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, voiceName: String = "") {
         // Without that language Android silently keeps the last one: English read by a Hindi voice.
-        val locale = if (t.setLanguage(want) >= TextToSpeech.LANG_AVAILABLE) want else Locale.US.also { t.language = it }
-        val key = "$locale $male"
-        val voice = chosen[key] ?: find(t, locale, male)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
+        // Default is standard UK English, then US — never another regional English by default.
+        val locale = when {
+            t.setLanguage(want) >= TextToSpeech.LANG_AVAILABLE -> want
+            t.setLanguage(Locale.UK) >= TextToSpeech.LANG_AVAILABLE -> Locale.UK
+            else -> Locale.US.also { t.language = it }
+        }
+        val key = "$locale $male $voiceName"
+        val exact = voiceName.takeIf { it.isNotEmpty() }?.let { name ->
+            runCatching { t.voices.orEmpty().filterNotNull() }.getOrDefault(emptyList()).firstOrNull { it.name == name }
+        }
+        val voice = exact ?: chosen[key] ?: find(t, locale, male)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
         using = voice?.takeIf { t.setVoice(it) == TextToSpeech.SUCCESS }
         val sex = if (using != null) male else runCatching { t.voice?.name }.getOrNull()?.let { VoiceRules.isMale(it) }
         t.setPitch(if (sex == male) 1f else if (male) 0.75f else 1.2f)
@@ -209,7 +220,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun say(id: String, args: SpeakArgs) {
         val t = tts ?: return
         synchronized(speaking) {
-            choose(t, Locale.forLanguageTag(args.lang), args.male)
+            choose(t, Locale.forLanguageTag(args.lang), args.male, args.voiceName)
             t.setSpeechRate(args.rate.coerceIn(0.5f, 2f))
             sentences[id] = args to using
             if (t.speak(args.text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) failed(id)
@@ -246,6 +257,19 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         val id = UUID.randomUUID().toString()
         speaking[id] = invoke
         say(id, args)
+    }
+
+    /** English voices on this phone, UK first, then US, then the rest. */
+    @Command
+    fun voices(invoke: Invoke) {
+        val t = tts
+        val list = if (t == null || !ttsReady) emptyList() else runCatching { t.voices.orEmpty().filterNotNull() }
+            .getOrDefault(emptyList())
+            .filter { it.locale.language == "en" }
+            .sortedWith(compareBy({ when (it.locale.country) { "GB" -> 0; "US" -> 1; else -> 2 } }, { it.name }))
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("name", it.name).put("lang", it.locale.toLanguageTag())) }
+        invoke.resolve(JSObject().apply { put("voices", arr) })
     }
 
     @Command
