@@ -7,6 +7,19 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.3.0',
+    items: [
+      ['Bubble mini-chat and home-screen widget', 'Tap the floating bubble for a mini-chat over any app, and put Docktron on your home screen with the new widget. Essentials shows how to add it.'],
+      ['Wake word, opt-in', 'Say the wake phrase to start talking hands-free. Off by default, with a clear listening indicator and a battery warning while it is on.'],
+      ['Exact reminders', 'Routines can now set exact alarms, so reminders fire on time rather than approximately. One Android permission, granted by you.'],
+      ['GGUF models on-device', 'Download and chat with GGUF models alongside Gemma, with RAM-fit guidance. Fully on your phone: no key, no cloud.'],
+      ['PDF and Word documents', 'Import PDF, Word, text and Markdown files straight into memory; answers cite the passages they came from.'],
+      ['Connectors, guided', 'A three-step setup wizard and a Test connection button for every connector. Keys are kept in the Android Keystore vault.'],
+      ['Free jobs and news, no key', 'Job search and news presets now work with no account and no API key. Reed stays available with your own key.'],
+      ['Docktron colours, more platforms', 'A deep-teal, mint and violet Docktron palette throughout, plus experimental desktop (Windows, macOS, Linux) and web builds alongside Android.'],
+    ],
+  },
+  {
     version: '0.2.2',
     items: [
       ['Standard UK voice by default', 'Docktron now speaks and listens in standard UK English by default, with US English as the fallback. Other voices are there only if you choose them.'],
