@@ -81,12 +81,7 @@ jobs:
         run: |
           VERSION=$(python3 -c "import json;print(json.load(open('android/src-tauri/tauri.conf.json'))['version'])")
           TAG="v$VERSION"
-          NOTES=$(printf '## New
-- Docktron agent browser with approval cards and STOP
-- De-branded Docktron only, no donation prompts
-- In-app updates from this release
-- Essentials onboarding backup crash capture
-')
+          NOTES='## New - Docktron agent browser, de-branding, in-app updates, essentials'
           gh release create "$TAG" out/Docktron-debug.apk --title "Docktron $VERSION" --notes "$NOTES" || gh release upload "$TAG" out/Docktron-debug.apk --clobber
       - uses: actions/upload-artifact@v4
         with:
