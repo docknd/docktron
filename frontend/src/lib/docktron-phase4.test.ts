@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => { throw new Error("no tauri in tests"); } }));
-import { getVoiceSettings, setVoiceSettings, addTranscriptLine, transcriptToSrt } from "./docktron-voice";
+import { getVoiceSettings, setVoiceSettings, addTranscriptLine, transcriptToSrt, wakeKeywordParams } from "./docktron-voice";
 import {
   MODEL_CATALOGUE, activePal, activeSystemPrompt, addPal, addProvider,
   listProviders, providerBadge, ramFit, setActivePal,
@@ -23,6 +23,16 @@ describe("docktron voice settings", () => {
     expect(v.wakePhrase).toContain("Hey");
     expect(setVoiceSettings({ lang: "ur-PK" }).lang).toBe("ur-PK");
     expect(v.lang).toBe("en-GB"); // standard UK English by default, never en-IN
+  });
+  it("wake word defaults to on-device KWS; sensitivity maps to boost/threshold", () => {
+    const v = getVoiceSettings();
+    expect(v.wakeEngine).toBe("kws");
+    expect(v.wakeSensitivity).toBe(0.5);
+    expect(v.wakeAutoOffMinutes).toBe(0);
+    expect(wakeKeywordParams(0)).toEqual({ boost: 1, threshold: 0.4 });
+    expect(wakeKeywordParams(1).boost).toBeCloseTo(2.5);
+    expect(wakeKeywordParams(1).threshold).toBeCloseTo(0.15);
+    expect(wakeKeywordParams(5).threshold).toBeCloseTo(0.15); // clamped
   });
   it("transcripts collect and export SRT", () => {
     addTranscriptLine("first line");
