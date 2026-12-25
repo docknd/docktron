@@ -56,7 +56,9 @@ export function Sidebar() {
   const navItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
     { path: '/docktron', icon: Bot, label: 'Docktron' },
-    { path: '/docktron', icon: AudioLines, label: 'Voice Mode' },
+    { path: '/docktron?tab=browser', icon: Search, label: 'Browser' },
+    { path: '/docktron?tab=essentials', icon: Rocket, label: 'Essentials' },
+    { path: '/docktron?tab=voice', icon: AudioLines, label: 'Voice Mode' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
     { path: '/agents', icon: Bot, label: 'Agents' },
@@ -197,7 +199,7 @@ export function Sidebar() {
           {/* Bottom nav */}
           <nav className="px-2 pb-3 pt-2 flex flex-col gap-0.5" style={{ borderTop: '1px solid var(--color-border)' }}>
             {navItems.map((item) => {
-              const isActive = location.pathname === item.path;
+              const isActive = location.pathname + location.search === item.path || (item.path === '/docktron' && location.pathname === '/docktron' && !location.search);
               return (
                 <button
                   key={item.path}
