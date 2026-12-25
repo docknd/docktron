@@ -2,11 +2,20 @@
 // Providers: one OpenAI-compatible client (OpenAI/OpenRouter/Ollama/LM
 // Studio/llama.cpp /v1). Every call is gated + badged local/cloud; Offline
 // mode blocks cloud endpoints. Pals: JSON personas layered over SOUL.md.
-// Models: curated catalogue with RAM-fit badges. Honest state: the fork
-// ships LiteRT-LM Gemma on-device (BrainPlugin); a GGUF engine is not in
-// the tree yet, so GGUF entries are catalogue-only until that plugin lands.
+// Models: curated catalogue with RAM-fit badges. LiteRT-LM Gemma ships via
+// BrainPlugin; GGUF models download from HuggingFace and run through the
+// docktronextra native plugin (ggufDownload/ggufChat below).
+// Keys (v0.3): provider API keys live in the native vault, not localStorage.
+// listProviders() stays synchronous via the in-memory cache — call
+// hydrateKeys() once at startup to fill it (and migrate any plaintext).
 import { audit, decision, getMode, scrubSecrets } from "./docktron-safety";
 import { buildSystemPrompt } from "./docktron-identity";
+import {
+  EXTRA_PLUGIN, cachedKey, hydrateKeys, isNativeApp, nativeInvoke,
+  nativeVaultDelete, persistKey, providerVaultKey, setCachedKey,
+} from "./docktron-native";
+
+export { hydrateKeys };
 
 export interface ProviderConfig {
   id: string; name: string; baseUrl: string; apiKey: string; model: string; local: boolean;
@@ -15,13 +24,33 @@ export interface Pal { id: string; name: string; persona: string; voiceLang: str
 export interface ModelEntry {
   name: string; engine: "LiteRT-LM" | "GGUF"; sizeGb: number; minRamGb: number;
   note: string; availableNow: boolean;
+  /** Direct .gguf download (GGUF entries); fileName is the on-phone name. */
+  downloadUrl?: string; fileName?: string;
 }
 
 export const MODEL_CATALOGUE: ModelEntry[] = [
   { name: "Gemma (phone, LiteRT-LM)", engine: "LiteRT-LM", sizeGb: 2.5, minRamGb: 6, note: "Built into this fork via BrainPlugin; downloads in-app, runs offline.", availableNow: true },
-  { name: "Gemma 3 1B IT Q4 (GGUF)", engine: "GGUF", sizeGb: 0.8, minRamGb: 4, note: "Catalogue only — GGUF engine plugin not in tree yet.", availableNow: false },
-  { name: "Qwen 2.5 3B Instruct Q4 (GGUF)", engine: "GGUF", sizeGb: 2.0, minRamGb: 6, note: "Catalogue only — GGUF engine plugin not in tree yet.", availableNow: false },
-  { name: "Llama 3.2 3B Instruct Q4 (GGUF)", engine: "GGUF", sizeGb: 2.0, minRamGb: 6, note: "Catalogue only — GGUF engine plugin not in tree yet.", availableNow: false },
+  {
+    name: "Qwen2.5 1.5B Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 1.0, minRamGb: 4,
+    note: "Best small all-rounder; official Qwen GGUF. Downloads to the phone, runs offline.",
+    availableNow: true,
+    downloadUrl: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    fileName: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+  },
+  {
+    name: "Llama 3.2 1B Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 0.8, minRamGb: 3,
+    note: "Fast, light English chat (bartowski quant). Downloads to the phone, runs offline.",
+    availableNow: true,
+    downloadUrl: "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+    fileName: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+  },
+  {
+    name: "SmolLM2 360M Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 0.3, minRamGb: 2,
+    note: "Tiny + quick for simple tasks; limited reasoning (bartowski quant).",
+    availableNow: true,
+    downloadUrl: "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    fileName: "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+  },
 ];
 export function ramFit(entry: ModelEntry, deviceRamGb: number): "fits" | "tight" | "too big" {
   if (deviceRamGb >= entry.minRamGb + 2) return "fits";
@@ -39,16 +68,57 @@ export const PROVIDER_PRESETS: Omit<ProviderConfig, "id" | "apiKey">[] = [
   { name: "Ollama (LAN)", baseUrl: "http://localhost:11434/v1", model: "llama3.2", local: true },
   { name: "LM Studio (LAN)", baseUrl: "http://localhost:1234/v1", model: "local-model", local: true },
 ];
-export function listProviders(): ProviderConfig[] {
+function readStoredProviders(): ProviderConfig[] {
   try { return JSON.parse(localStorage.getItem(PROVIDERS_KEY) || "[]") as ProviderConfig[]; } catch { return []; }
+}
+/**
+ * Synchronous provider list. apiKey comes from the in-memory key cache
+ * (vault-hydrated) when present, else any not-yet-migrated plaintext.
+ * Call hydrateKeys() at startup on the phone so keys are present.
+ */
+export function listProviders(): ProviderConfig[] {
+  return readStoredProviders().map((p) => ({
+    ...p,
+    apiKey: cachedKey(providerVaultKey(p.id)) || p.apiKey || "",
+  }));
+}
+/** Persist the provider list with keys stripped on native (vault holds them). */
+function writeStoredProviders(providers: ProviderConfig[]): void {
+  const stored = isNativeApp()
+    ? providers.map((p) => ({ ...p, apiKey: "" }))
+    : providers;
+  localStorage.setItem(PROVIDERS_KEY, JSON.stringify(stored));
 }
 export function addProvider(p: Omit<ProviderConfig, "id">): ProviderConfig {
   const entry: ProviderConfig = { ...p, id: crypto.randomUUID(), baseUrl: p.baseUrl.replace(/\/+$/, "") };
-  localStorage.setItem(PROVIDERS_KEY, JSON.stringify([...listProviders(), entry]));
+  setCachedKey(providerVaultKey(entry.id), entry.apiKey);
+  writeStoredProviders([...readStoredProviders(), entry]);
+  if (entry.apiKey) void persistKey(providerVaultKey(entry.id), entry.apiKey);
   return entry;
 }
+/**
+ * Upsert a provider (insert or replace by id), writing its API key to the
+ * native vault and awaiting that write. Resolves with the saved config;
+ * rejects only if the list itself can't be stored — a vault failure leaves
+ * the key in the in-memory cache for this session and is reported via
+ * `vaultStored: false` on the result wrapper below.
+ */
+export async function saveProvider(p: ProviderConfig): Promise<{ provider: ProviderConfig; vaultStored: boolean }> {
+  const entry: ProviderConfig = { ...p, baseUrl: p.baseUrl.replace(/\/+$/, "") };
+  setCachedKey(providerVaultKey(entry.id), entry.apiKey);
+  const existing = readStoredProviders();
+  const next = existing.some((x) => x.id === entry.id)
+    ? existing.map((x) => (x.id === entry.id ? entry : x))
+    : [...existing, entry];
+  writeStoredProviders(next);
+  const vaultStored = entry.apiKey ? await persistKey(providerVaultKey(entry.id), entry.apiKey) : true;
+  audit("local", `provider saved ${entry.name} vault=${vaultStored}`, true);
+  return { provider: entry, vaultStored };
+}
 export function removeProvider(id: string): void {
-  localStorage.setItem(PROVIDERS_KEY, JSON.stringify(listProviders().filter((p) => p.id !== id)));
+  writeStoredProviders(readStoredProviders().filter((p) => p.id !== id));
+  setCachedKey(providerVaultKey(id), "");
+  void nativeVaultDelete(providerVaultKey(id));
 }
 export function providerBadge(p: ProviderConfig): string {
   return p.local ? "ON-DEVICE/LAN" : "CLOUD";
@@ -123,4 +193,51 @@ export function setActivePal(id: string | null): void {
 export function activeSystemPrompt(): string {
   const pal = activePal();
   return pal ? `${buildSystemPrompt()}\n\n# Active Pal: ${pal.name}\n${pal.persona}` : buildSystemPrompt();
+}
+
+// ------------------------------------------------------------ GGUF engine
+// Native docktronextra plugin: downloads a .gguf to the phone and runs it
+// on-device. All calls throw a clear error outside the Android app.
+export interface GgufStatus {
+  /** File names of downloaded models. */
+  models: string[];
+  /** Currently loaded model name, or null. */
+  loaded: string | null;
+}
+
+/** Download a catalogue GGUF model (or an explicit URL + file name). */
+export async function ggufDownload(entry: ModelEntry): Promise<void>;
+export async function ggufDownload(url: string, name: string): Promise<void>;
+export async function ggufDownload(entryOrUrl: ModelEntry | string, name?: string): Promise<void> {
+  const url = typeof entryOrUrl === "string" ? entryOrUrl : entryOrUrl.downloadUrl;
+  const fileName = typeof entryOrUrl === "string" ? name : entryOrUrl.fileName;
+  if (!url || !fileName) throw new Error("That catalogue entry has no GGUF download URL.");
+  audit("browse", `gguf download ${fileName}`, true);
+  await nativeInvoke(`${EXTRA_PLUGIN}|ggufDownload`, { url, name: fileName });
+}
+
+export async function ggufStatus(): Promise<GgufStatus> {
+  const r = await nativeInvoke<{
+    models?: (string | { name?: string; fileName?: string })[];
+    loaded?: string | { name?: string } | null;
+  }>(`${EXTRA_PLUGIN}|ggufStatus`);
+  const models = (r?.models ?? [])
+    .map((m) => (typeof m === "string" ? m : m.name ?? m.fileName ?? ""))
+    .filter(Boolean);
+  const loaded = typeof r?.loaded === "string" ? r.loaded : r?.loaded?.name ?? null;
+  return { models, loaded };
+}
+
+/** One on-device GGUF completion. The prompt never leaves the phone. */
+export async function ggufChat(prompt: string): Promise<string> {
+  audit("local", "gguf chat", true);
+  const r = await nativeInvoke<{ text?: string } | string>(`${EXTRA_PLUGIN}|ggufChat`, {
+    prompt: scrubSecrets(prompt),
+  });
+  return typeof r === "string" ? r : r?.text ?? "";
+}
+
+export async function ggufDelete(name: string): Promise<void> {
+  await nativeInvoke(`${EXTRA_PLUGIN}|ggufDelete`, { name });
+  audit("local", `gguf delete ${name}`, true);
 }
