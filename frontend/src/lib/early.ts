@@ -7,7 +7,7 @@ import { checkKey, savedKey, type License } from './license';
 /** feature -> the day it becomes free for everyone (about six weeks after it ships). */
 export const EARLY: Record<string, string> = {};
 
-export const unlocked = (_feature: string, _supporter: License | null) => true;
+export const unlocked = (_feature: string, _supporter: License | null, _now = Date.now(), _early = EARLY) => true;
 
 /** The saved supporter key, checked offline; null without a valid one. */
 export function useSupporter() {
