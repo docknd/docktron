@@ -80,6 +80,10 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     // GGUF models on the phone (llama.cpp via Llamatik). Needs minSdk 26.
     implementation("com.llamatik:library:1.10.1")
+    // On-device wake-word keyword spotting (sherpa-onnx, Apache-2.0).
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
+    // Unpacks the wake-word model archive downloaded in-app.
+    implementation("org.apache.commons:commons-compress:1.27.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
