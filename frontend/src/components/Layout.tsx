@@ -69,6 +69,19 @@ export function Layout() {
           </div>
         </main>
       </div>
+      {/* Phone bottom bar: the important places, always one tap away. */}
+      <nav className="md:hidden shrink-0 relative z-10" aria-label="Main" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", borderTop: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+        {[
+          { path: "/", label: "Chat", icon: "💬" },
+          { path: "/docktron?tab=browser", label: "Browser", icon: "🌐" },
+          { path: "/docktron?tab=essentials", label: "Essentials", icon: "✦" },
+          { path: "/settings", label: "Settings", icon: "⚙" },
+        ].map((item) => (
+          <button key={item.path} type="button" onClick={() => navigate(item.path)} style={{ padding: "10px 4px 8px", cursor: "pointer", background: "transparent", border: "none", color: "inherit", fontSize: 12, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+            <span style={{ fontSize: 19 }} aria-hidden="true">{item.icon}</span>{item.label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
