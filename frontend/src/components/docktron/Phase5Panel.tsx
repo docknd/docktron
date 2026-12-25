@@ -1,21 +1,17 @@
 // Phase 5 — Goals, negotiation limits, price tracking, jobs, tutor, news, podcast.
 import { useState } from "react";
 import {
-  addGoal, addNegotiation, addPriceWatch, checkPrice, cvCheck, draftOffer,
-  fetchNews, listGoals, listNegotiations, listPriceWatches, makeQuiz,
-  offerLadder, podcastScript, priceVerdict, removeGoal, removePriceWatch,
-  scoreQuiz, searchJobsReed, setGoalProgress, setJobKey, setNegotiationStatus,
+  NEWS_PRESETS, addGoal, addNegotiation, addPriceWatch, checkPrice, cvCheck,
+  draftOffer, fetchNews, fetchNewsPreset, listGoals, listNegotiations,
+  listPriceWatches, makeQuiz, offerLadder, podcastScript, priceVerdict,
+  removeGoal, removePriceWatch, scoreQuiz, searchJobsFree, searchJobsReed,
+  setGoalProgress, setJobKey, setNegotiationStatus,
   type Goal, type JobResult, type Negotiation, type NewsItem, type PriceWatch, type QuizQuestion,
 } from "../../lib/docktron-life";
 import { speak, stopSpeaking } from "../../lib/docktron-voice";
 import { dueJobs, listJobs, runJob } from "../../lib/docktron-schedule-docs";
 import { Btn, GhostBtn, Grid, Note, Row, Section, inputStyle } from "./ui";
 
-const FEEDS = [
-  { name: "BBC News", url: "https://feeds.bbci.co.uk/news/rss.xml" },
-  { name: "BBC Essex", url: "https://feeds.bbci.co.uk/news/england/essex/rss.xml" },
-  { name: "The Guardian UK", url: "https://www.theguardian.com/uk/rss" },
-];
 
 export function Phase5Panel() {
   const [goals, setGoals] = useState<Goal[]>(listGoals());
@@ -113,15 +109,22 @@ export function Phase5Panel() {
         ))}
       </Section>
 
-      <Section title="Jobs (Reed, your key)" hint="Search and shortlist only — no auto-apply, ever. CV check flags invented claims.">
-        <Row>
-          <input style={{ ...inputStyle, flex: 1, minWidth: 170 }} type="password" placeholder="Reed API key (free)" value={reedKey} onChange={(e) => setReedKey(e.target.value)} />
-          <GhostBtn onClick={() => { setJobKey("reed", reedKey); setReedKey(""); setStatus("Reed key saved on this phone."); }}>Save key</GhostBtn>
-        </Row>
+      <Section id="jobs" title="Jobs — free search, no key needed" hint="Search and shortlist only — no auto-apply, ever. CV check flags invented claims.">
         <Row>
           <input style={{ ...inputStyle, flex: 1, minWidth: 150 }} placeholder="Keywords" value={jobQuery} onChange={(e) => setJobQuery(e.target.value)} />
           <input style={{ ...inputStyle, maxWidth: 180 }} placeholder="Location" value={jobLocation} onChange={(e) => setJobLocation(e.target.value)} />
-          <Btn onClick={() => void run(async () => setJobs(await searchJobsReed(jobQuery, jobLocation, confirmed)))}>Search jobs</Btn>
+        </Row>
+        <Row>
+          <Btn big onClick={() => void run(async () => {
+            setJobs(await searchJobsFree(`${jobQuery} ${jobLocation}`.trim(), confirmed));
+            setStatus("Free job search done — no key used.");
+          })}>🔍 Search jobs free (no key)</Btn>
+        </Row>
+        <Note>Free search needs no account and no API key. Want Reed's listings too? Add your own free Reed key below — optional.</Note>
+        <Row>
+          <input style={{ ...inputStyle, flex: 1, minWidth: 170 }} type="password" placeholder="Reed API key (optional, free)" value={reedKey} onChange={(e) => setReedKey(e.target.value)} />
+          <GhostBtn onClick={() => { setJobKey("reed", reedKey); setReedKey(""); setStatus("Reed key saved on this phone."); }}>Save key</GhostBtn>
+          <GhostBtn onClick={() => void run(async () => setJobs(await searchJobsReed(jobQuery, jobLocation, confirmed)))}>Search Reed</GhostBtn>
         </Row>
         <ul style={{ fontSize: 14, paddingInlineStart: 18 }}>
           {jobs.map((j) => (
@@ -155,10 +158,17 @@ export function Phase5Panel() {
         {quizResult ? <Note>{quizResult}</Note> : null}
       </Section>
 
-      <Section title="News + podcast briefing" hint="RSS headlines with sources; briefing spoken by on-phone TTS. No voice cloning.">
+      <Section id="news" title="News presets + podcast briefing" hint="One tap for headlines — no key, no setup. RSS with sources; briefing spoken by on-phone TTS. No voice cloning.">
         <Row>
-          {FEEDS.map((f) => (
-            <GhostBtn key={f.url} onClick={() => void run(async () => setNews(await fetchNews(f.url, confirmed)))}>{f.name}</GhostBtn>
+          {NEWS_PRESETS.map((f) => (
+            <Btn key={f.id} onClick={() => void run(async () => {
+              try {
+                const preset = await fetchNewsPreset(f.id, confirmed);
+                setNews(preset.length ? preset : await fetchNews(f.url, confirmed));
+              } catch {
+                setNews(await fetchNews(f.url, confirmed));
+              }
+            })}>{f.name}</Btn>
           ))}
         </Row>
         <ul style={{ fontSize: 14, paddingInlineStart: 18 }}>
