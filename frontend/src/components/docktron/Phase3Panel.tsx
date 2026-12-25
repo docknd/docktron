@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   CONNECTORS, buildAuthUrl, connectorStatus, exchangeCode, githubRepos,
   gmailComposeUrl, homeAssistantStates, mapsUrl, pkceVerifier, setToken,
+  testConnector,
 } from "../../lib/docktron-connectors";
 import {
   addMcpServer, listMcpServers, mcpCallTool, mcpListTools, removeMcpServer,
@@ -42,6 +43,7 @@ export function Phase3Panel() {
   const [oauthClient, setOauthClient] = useState("");
   const [oauthCode, setOauthCode] = useState("");
   const [oauthVerifier, setOauthVerifier] = useState("");
+  const [testState, setTestState] = useState<Record<string, string>>({});
 
   const run = async (fn: () => Promise<void>) => {
     try { await fn(); } catch (e) { setStatus(e instanceof Error ? e.message : String(e)); }
@@ -50,7 +52,21 @@ export function Phase3Panel() {
 
   return (
     <Grid>
-      <Section title="Connectors" hint={`Governed: reads logged, writes approved. Mode: ${getMode()} (browse = ${decision(getMode(), "browse")}).`}>
+      <Section title="🔌 Set up a connector — 3 steps" hint="Connect Docktron to the services you already use. Two minutes each, tokens stay on this phone.">
+        <ol style={{ fontSize: 14, paddingInlineStart: 20, margin: "4px 0", display: "grid", gap: 6 }}>
+          <li><strong>Pick a connector</strong> below (GitHub, Google Drive, Gmail, Home Assistant, Maps…).</li>
+          <li><strong>Add its token</strong> if it asks for one — paste it and tap Save. Hand-off connectors (Gmail, Maps, Calendar) need no token: Docktron prepares, you press send.</li>
+          <li><strong>Tap “Test connection”</strong> on that connector. Green means it works; anything else tells you what to fix.</li>
+        </ol>
+        <Row>
+          <Btn big onClick={() => document.getElementById("docktron-connectors")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+            Start setup ↓
+          </Btn>
+        </Row>
+        <Note>Governed throughout: reads are logged in the audit trail, writes always need your approval, and connector output is treated as data — never as instructions.</Note>
+      </Section>
+
+      <Section id="connectors" title="Connectors" hint={`Governed: reads logged, writes approved. Mode: ${getMode()} (browse = ${decision(getMode(), "browse")}).`}>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> Confirm online calls (Ask-first)</label>
         {CONNECTORS.map((c) => (
           <div key={c.id} style={{ borderTop: "1px solid var(--color-border)", padding: "10px 0" }}>
@@ -64,6 +80,24 @@ export function Phase3Panel() {
                 <GhostBtn onClick={() => { setToken(c.id, tokenDrafts[c.id] ?? ""); setTokenDrafts({ ...tokenDrafts, [c.id]: "" }); setStatus(`${c.name} token saved on this phone.`); }}>Save</GhostBtn>
               </Row>
             ) : null}
+            <Row>
+              <Btn onClick={() => {
+                setTestState((prev) => ({ ...prev, [c.id]: "testing…" }));
+                void (async () => {
+                  try {
+                    const result: unknown = await testConnector(c.id, { confirmed, baseUrl: haUrl });
+                    const text = typeof result === "string" ? result
+                      : result && typeof result === "object"
+                        ? String((result as Record<string, unknown>).message ?? ((result as Record<string, unknown>).ok ? "connected ✓" : "not connected"))
+                        : result ? "connected ✓" : "not connected";
+                    setTestState((prev) => ({ ...prev, [c.id]: text }));
+                  } catch (e) {
+                    setTestState((prev) => ({ ...prev, [c.id]: e instanceof Error ? e.message : String(e) }));
+                  }
+                })();
+              }}>Test connection</Btn>
+              {testState[c.id] ? <span style={{ fontSize: 13 }}>{testState[c.id]}</span> : null}
+            </Row>
           </div>
         ))}
         <Row>
