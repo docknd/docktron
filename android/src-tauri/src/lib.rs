@@ -59,6 +59,17 @@ fn update<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Docktron floating bubble over other apps (Phase 1).
+fn bubble<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("docktronbubble")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "BubblePlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -67,6 +78,7 @@ pub fn run() {
         .plugin(pilot())
         .plugin(command())
         .plugin(update())
+        .plugin(bubble())
         .run(tauri::generate_context!())
         .expect("error while running Ultron");
 }
