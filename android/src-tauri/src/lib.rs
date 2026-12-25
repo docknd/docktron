@@ -9,7 +9,7 @@ fn voice<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronvoice")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "VoicePlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "VoicePlugin")?;
             Ok(())
         })
         .build()
@@ -20,7 +20,7 @@ fn brain<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronbrain")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "BrainPlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "BrainPlugin")?;
             Ok(())
         })
         .build()
@@ -31,7 +31,7 @@ fn pilot<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronpilot")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "PilotPlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "PilotPlugin")?;
             Ok(())
         })
         .build()
@@ -42,7 +42,7 @@ fn command<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultroncommand")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "CommandPlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "CommandPlugin")?;
             Ok(())
         })
         .build()
@@ -53,7 +53,7 @@ fn update<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronupdate")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "UpdatePlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "UpdatePlugin")?;
             Ok(())
         })
         .build()
@@ -64,7 +64,7 @@ fn bubble<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("docktronbubble")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "BubblePlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "BubblePlugin")?;
             Ok(())
         })
         .build()
@@ -75,7 +75,7 @@ fn notify<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("docktronnotify")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("com.ultron.phone", "NotificationPlugin")?;
+            _api.register_android_plugin("com.docknd.docktron", "NotificationPlugin")?;
             Ok(())
         })
         .build()
