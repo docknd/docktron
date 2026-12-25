@@ -6,6 +6,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.2.0',
+    items: [
+      ['Docktron agent browser', 'Docktron now has its own browser: it opens pages, reads them, clicks and fills forms for you, with approval cards and a STOP button. Banking, payment and password sites are refused, and password/card/code fields are never filled.'],
+      ['Browsing tasks', 'Give Docktron a task and it browses step by step, showing its steps and sources.'],
+    ],
+  },
+  {
     version: '1.0.6',
     items: [
       ['Updates from inside the app', 'Ultron tells you when a new version is out and installs it when you say so. Look yourself in Settings, About and help.'],
