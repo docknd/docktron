@@ -1,0 +1,38 @@
+// Docktron hub (Phase 1): one adaptive page, tab per phase. Phone: tabs wrap
+// on top, single column. Tablet/desktop: same tabs, panels in two columns.
+import { useSearchParams } from "react-router";
+import { getAssistantName, getMode } from "../lib/docktron-safety";
+import { getLang, t } from "../lib/docktron-i18n";
+import { Phase1Panel } from "../components/docktron/Phase1Panel";
+
+export const DOCKTRON_TABS = [
+  { id: "presence", labelKey: "presence" },
+] as const;
+export type DocktronTab = (typeof DOCKTRON_TABS)[number]["id"];
+
+export function DocktronPage() {
+  const [params, setParams] = useSearchParams();
+  const lang = getLang();
+  const tab = (DOCKTRON_TABS.some((x) => x.id === params.get("tab")) ? params.get("tab") : "presence") as DocktronTab;
+  return (
+    <div style={{ overflowY: "auto", height: "100%", padding: 16, boxSizing: "border-box" }}>
+      <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "baseline", marginBottom: 14 }}>
+        <h2 style={{ margin: 0, fontSize: 22 }}>{getAssistantName()}</h2>
+        <span style={{ fontSize: 13, opacity: 0.8 }}>
+          {t("docktron", lang)} · mode: {getMode()} · phone-only, no cloud account
+        </span>
+      </header>
+      <nav style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }} aria-label="Docktron sections">
+        {DOCKTRON_TABS.map((x) => (
+          <button key={x.id} type="button" onClick={() => setParams({ tab: x.id })} style={{
+            padding: "8px 14px", borderRadius: 999, cursor: "pointer", fontSize: 14,
+            border: "1px solid var(--color-border)",
+            background: tab === x.id ? "var(--color-accent)" : "transparent",
+            color: tab === x.id ? "#fff" : "inherit",
+          }}>{t(x.labelKey, lang)}</button>
+        ))}
+      </nav>
+      {tab === "presence" ? <Phase1Panel /> : null}
+    </div>
+  );
+}
