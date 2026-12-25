@@ -16,17 +16,17 @@ it('has notes for the version being built, newest first', () => {
 
 it('shows what is new once after an update', () => {
   store.set('docktron.setup', '1');
-  expect(unseenNotes('1.0.6-test')?.version).toBe('1.0.6');
-  expect(unseenNotes('1.0.6')?.version).toBe('1.0.6'); // not closed yet
-  notesSeen('1.0.6-test');
-  expect(unseenNotes('1.0.6')).toBeNull();
-  expect(unseenNotes('1.0.4')?.version).toBe('1.0.4');
+  expect(unseenNotes('0.2.1-test')?.version).toBe('0.2.1');
+  expect(unseenNotes('0.2.1')?.version).toBe('0.2.1'); // not closed yet
+  notesSeen('0.2.1-test');
+  expect(unseenNotes('0.2.1')).toBeNull();
+  expect(unseenNotes('0.2.0')?.version).toBe('0.2.0');
 });
 
 it('stays quiet on a first install, without a version, or without notes', () => {
   expect(unseenNotes('')).toBeNull();
-  expect(unseenNotes('1.0.6')).toBeNull();
+  expect(unseenNotes('0.2.1')).toBeNull();
   store.set('docktron.settings', '{}');
-  expect(unseenNotes('1.0.6')).toBeNull(); // the first install counts as seen
+  expect(unseenNotes('0.2.1')).toBeNull(); // the first install counts as seen
   expect(unseenNotes('9.9.9')).toBeNull();
 });
