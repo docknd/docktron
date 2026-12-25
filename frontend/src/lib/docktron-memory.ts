@@ -52,8 +52,9 @@ export function exportMemory(): string {
 }
 
 // --------------------------------------------------------------------- RAG
+const STOPWORDS = new Set(["the","and","for","when","what","where","which","with","that","this","from","are","was","were","will","would","can","could","should","have","has","had","you","your","yours","about","into","than","then","them","they","their","there","these","those","been","being","does","did","done","how","why","who","whom","its","it","is","in","on","of","to","a","an","or","if","so","as","at","by","be","do","go","no","not","but","all","any","each","per","via"]);
 export function tokenize(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  return (text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((t) => !STOPWORDS.has(t));
 }
 export function chunkText(text: string, size = 700, overlap = 120): string[] {
   const clean = text.replace(/\r\n/g, "\n").trim();
@@ -78,7 +79,7 @@ export function removeDoc(id: string): void {
 }
 
 /** TF-IDF cosine over all chunks. Returns [] when nothing clears the bar. */
-export function ragSearch(query: string, limit = 4, threshold = 0.08): RagHit[] {
+export function ragSearch(query: string, limit = 4, threshold = 0.04): RagHit[] {
   const docs = listDocs();
   const all: { doc: string; chunkIndex: number; text: string; tokens: string[] }[] = [];
   docs.forEach((d) => d.chunks.forEach((text, chunkIndex) => all.push({ doc: d.name, chunkIndex, text, tokens: tokenize(text) })));
