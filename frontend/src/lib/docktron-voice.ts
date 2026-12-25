@@ -13,10 +13,12 @@ import { listProviders } from "./docktron-providers-pals";
 export interface VoiceSettings {
   lang: string; rate: number; male: boolean; voiceName: string; // '' = standard UK/US voice, auto
   wakeEnabled: boolean; wakePhrase: string; handsFree: boolean;
+  wakeEngine: "kws" | "recogniser"; wakeSensitivity: number; wakeAutoOffMinutes: number;
 }
 const KEY = "docktron.voice";
 const DEFAULTS: VoiceSettings = {
   lang: "en-GB", rate: 1, male: true, voiceName: "", wakeEnabled: false, wakePhrase: "", handsFree: false,
+  wakeEngine: "kws", wakeSensitivity: 0.5, wakeAutoOffMinutes: 0,
 };
 export function getVoiceSettings(): VoiceSettings {
   try {
@@ -116,8 +118,24 @@ export function transcriptToSrt(t: Transcript): string {
 
 // ------------------------------------------------- wake word (native, v0.3)
 export interface WakeStatus {
-  /** Native state string, e.g. "listening" / "stopped"; "unavailable" off-phone. */
+  /** Native state: "listening" / "stopped" / "model-needed" / "unavailable". */
   state: string;
+  engine?: string; level?: number; detections?: number;
+  lastDetectionAt?: number; lastKeyword?: string;
+  modelReady?: boolean; modelState?: string; modelDone?: number;
+  modelTotal?: number; modelError?: string;
+}
+
+/** Sensitivity 0..1 -> keyword boost/threshold (mirrors WakeKws.kt). */
+export function wakeKeywordParams(sensitivity: number): { boost: number; threshold: number } {
+  const v = Math.min(1, Math.max(0, sensitivity));
+  return { boost: 1 + v * 1.5, threshold: 0.4 - v * 0.25 };
+}
+
+/** Download the on-device wake-word model (~16 MB, one time). Native only. */
+export async function wakeModelDownload(): Promise<WakeStatus> {
+  await nativeInvoke(`${EXTRA_PLUGIN}|wakeModelDownload`);
+  return wakeStatus();
 }
 
 /**
@@ -126,8 +144,14 @@ export interface WakeStatus {
  * say so instead of pretending to listen. Persists wakeEnabled on success.
  */
 export async function wakeStart(phrase?: string): Promise<WakeStatus> {
-  const wakePhrase = (phrase ?? getVoiceSettings().wakePhrase).trim() || `Hey ${getAssistantName()}`;
-  await nativeInvoke(`${EXTRA_PLUGIN}|wakeStart`, { phrase: wakePhrase });
+  const settings = getVoiceSettings();
+  const wakePhrase = (phrase ?? settings.wakePhrase).trim() || `Hey ${getAssistantName()}`;
+  await nativeInvoke(`${EXTRA_PLUGIN}|wakeStart`, {
+    phrase: wakePhrase,
+    engine: settings.wakeEngine,
+    sensitivity: settings.wakeSensitivity,
+    autoOffMinutes: settings.wakeAutoOffMinutes,
+  });
   setVoiceSettings({ wakeEnabled: true, wakePhrase });
   audit("local", `wake word start "${wakePhrase}"`, true);
   return wakeStatus();
@@ -143,8 +167,8 @@ export async function wakeStop(): Promise<WakeStatus> {
 /** Current wake-word state; never throws ("unavailable" outside the app). */
 export async function wakeStatus(): Promise<WakeStatus> {
   try {
-    const r = await nativeInvoke<{ state?: string } | string>(`${EXTRA_PLUGIN}|wakeStatus`);
-    return { state: typeof r === "string" ? r : r?.state ?? "unknown" };
+    const r = await nativeInvoke<WakeStatus | string>(`${EXTRA_PLUGIN}|wakeStatus`);
+    return typeof r === "string" ? { state: r } : { ...r, state: r?.state ?? "unknown" };
   } catch {
     return { state: "unavailable" };
   }
