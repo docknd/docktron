@@ -78,6 +78,7 @@ export type Settings = {
   lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
   engine: 'docktron' | 'browser' | 'kokoro';
   browserVoice: string; // '' = best British voice available
+  voiceLangChosen?: boolean; // true only when the user picked a language themselves
   kokoroVoice: string;
   rate: number;
   model: 'ultron-free' | 'qwen3.5:2b';
@@ -96,7 +97,7 @@ export type Settings = {
 const DEFAULTS: Settings = {
   accent: 'docktron',
   ears: 'browser',
-  lang: 'en-IN',
+  lang: 'en-GB',
   engine: 'docktron',
   browserVoice: '',
   kokoroVoice: 'bm_george',
@@ -146,6 +147,9 @@ function loadSettings(): Settings {
     const saved = JSON.parse(localStorage.getItem('docktron.settings') || '{}');
     // Docktron -> Docktron: move old saved settings onto Docktron's voice and colour once.
     if (saved.docktron !== 2) Object.assign(saved, { docktron: 2, engine: 'docktron', accent: 'docktron' });
+    // v0.2.2: the old default was English (India). Anyone who never chose a
+    // language themselves moves to standard UK English; explicit choices stay.
+    if (!saved.voiceLangChosen && (saved.lang === 'en-IN' || !saved.lang)) saved.lang = 'en-GB';
     // An older build saved the humanoid as an orb style; it is a separate look now.
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
     // Phone, once: everyone starts with the neural orb, then chooses their own default in Settings.
@@ -258,6 +262,8 @@ async function docktronSpeech(text: string, signal?: AbortSignal): Promise<Blob>
   return r.blob();
 }
 
+export const voiceRank = (lang: string) => (/en-GB/i.test(lang) ? 0 : /en-US/i.test(lang) ? 1 : 2);
+
 function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
   const voices = speechSynthesis.getVoices();
   if (name) return voices.find((v) => v.name === name);
@@ -267,7 +273,8 @@ function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
     voices.find((v) => /en-GB/i.test(v.lang) && /Natural/i.test(v.name)) ||
     voices.find((v) => /George|Ryan/i.test(v.name)) ||
     voices.find((v) => /en-GB/i.test(v.lang)) ||
-    voices.find((v) => /^en/i.test(v.lang))
+    voices.find((v) => /en-US/i.test(v.lang) && /Natural/i.test(v.name)) ||
+    voices.find((v) => /en-US/i.test(v.lang))
   );
 }
 
@@ -2350,10 +2357,10 @@ export function AssistantPage() {
 
             <label>
               Language you speak
-              <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
-                <option value="en-IN">English (India)</option>
-                <option value="en-GB">English (UK)</option>
+              <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'], voiceLangChosen: true })}>
+                <option value="en-GB">English (UK) — default</option>
                 <option value="en-US">English (US)</option>
+                <option value="en-IN">English (India)</option>
                 <option value="hi-IN">Hindi (Docktron replies in Hindi)</option>
                 <option value="pt-BR">Português (Brasil)</option>
               </select>
@@ -2373,8 +2380,9 @@ export function AssistantPage() {
                 Voice
                 <select value={settings.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
                   <option value="">Auto (best British voice)</option>
-                  {voices
+                  {[...voices]
                     .filter((v) => /^en/i.test(v.lang))
+                    .sort((a, b) => voiceRank(a.lang) - voiceRank(b.lang) || a.name.localeCompare(b.name))
                     .map((v) => (
                       <option key={v.name} value={v.name}>
                         {v.name.replace(/^Microsoft /, '')} · {v.lang}
