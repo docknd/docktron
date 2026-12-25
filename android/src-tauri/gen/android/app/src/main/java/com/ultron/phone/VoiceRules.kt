@@ -29,5 +29,9 @@ object VoiceRules {
     fun pick(voices: List<VoiceInfo>, lang: String, country: String, male: Boolean): VoiceInfo? =
         voices.filter { it.lang == lang && isMale(it.name) == male && (it.installed || it.network) }
             .sortedBy { it.name }
-            .maxWithOrNull(compareBy({ it.country == country }, { !it.network }, { it.quality }))
+            // Requested country first; for English the standard fallbacks are UK, then US,
+            // before any other regional English (never en-IN by default).
+            .maxWithOrNull(compareBy(
+                { when (it.country) { country -> 3; "GBR", "GB" -> 2; "USA", "US" -> 1; else -> 0 } },
+                { !it.network }, { it.quality }))
 }
