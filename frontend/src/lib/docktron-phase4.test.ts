@@ -49,7 +49,7 @@ describe("docktron providers/pals/models", () => {
     setActivePal(null);
     expect(activePal()).toBeNull();
     const gguf = MODEL_CATALOGUE.filter((m) => m.engine === "GGUF");
-    expect(gguf.every((m) => !m.availableNow)).toBe(true);
+    expect(gguf.every((m) => m.availableNow)).toBe(true); // v0.3.0: GGUF engine shipped
     expect(ramFit(MODEL_CATALOGUE[0], 12)).toBe("fits");
     expect(ramFit(MODEL_CATALOGUE[0], 4)).toBe("too big");
   });
