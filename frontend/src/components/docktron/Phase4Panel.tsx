@@ -3,13 +3,16 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   addTranscriptLine, getVoiceSettings, listNativeVoices, listTranscripts, listenOnce, resetVoiceToDefault,
-  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, type NativeVoice, type Transcript, type VoiceSettings,
+  setVoiceSettings, speak, stopSpeaking, transcriptToSrt, wakeStart, wakeStatus,
+  wakeStop, type NativeVoice, type Transcript, type VoiceSettings,
 } from "../../lib/docktron-voice";
 import {
-  MODEL_CATALOGUE, PROVIDER_PRESETS, activePal, addPal, addProvider, listPals,
-  listProviders, providerBadge, providerChat, providerModels, ramFit,
-  removeProvider, setActivePal, type Pal, type ProviderConfig,
+  MODEL_CATALOGUE, PROVIDER_PRESETS, activePal, addPal, addProvider, ggufChat,
+  ggufDownload, ggufStatus, listPals, listProviders, providerBadge,
+  providerChat, providerModels, ramFit, removeProvider, setActivePal,
+  type Pal, type ProviderConfig,
 } from "../../lib/docktron-providers-pals";
+import { hydrateKeys } from "../../lib/docktron-native";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
 
 interface GemmaStatus { state: string; done?: number; lowMemory?: boolean }
@@ -33,7 +36,42 @@ export function Phase4Panel() {
   const [deviceRam, setDeviceRam] = useState(8);
   const [status, setStatus] = useState("");
   const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
+  const [wakeState, setWakeState] = useState("off");
+  const [ggufModel, setGgufModel] = useState(
+    MODEL_CATALOGUE.find((m) => m.engine === "GGUF")?.name ?? "",
+  );
+  const [ggufState, setGgufState] = useState("not checked yet");
+  const [ggufPrompt, setGgufPrompt] = useState("Say hello in one sentence.");
+  const [ggufOut, setGgufOut] = useState("");
   useEffect(() => { void listNativeVoices().then(setNativeVoices); }, []);
+
+  const asText = (v: unknown, fallback: string): string => {
+    if (typeof v === "string" && v.trim()) return v;
+    if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      const text = o.text ?? o.reply ?? o.message ?? o.state ?? o.status;
+      if (typeof text === "string" && text.trim()) return text;
+      if (typeof o.listening === "boolean") return o.listening ? "listening" : "off";
+      if (typeof o.loaded === "boolean") return o.loaded ? "loaded" : "not loaded";
+    }
+    return fallback;
+  };
+  const refreshWake = () => {
+    wakeStatus()
+      .then((v) => setWakeState(v.state === "unavailable" ? "not available here (needs the Android app)" : v.state))
+      .catch(() => setWakeState("not available here (needs the Android app)"));
+  };
+  const refreshGguf = () => {
+    ggufStatus()
+      .then((v) => setGgufState(
+        v.loaded ? `loaded: ${v.loaded}`
+          : v.models.length ? `downloaded: ${v.models.join(", ")}`
+            : "no GGUF model downloaded yet",
+      ))
+      .catch((e: unknown) => setGgufState(e instanceof Error ? e.message : "not available here (needs the Android app)"));
+  };
+  useEffect(refreshWake, []);
+  useEffect(refreshGguf, []);
 
   const refreshGemma = () => {
     invoke<GemmaStatus>("plugin:docktronbrain|gemmastatus").then(setGemma).catch(() => setGemma(null));
@@ -46,7 +84,7 @@ export function Phase4Panel() {
 
   return (
     <Grid>
-      <Section title="Voice" hint="Push-to-talk via the phone's recogniser/voice. Wake word is opt-in; true always-on listening needs a keyword model + mic service (not in this build) and can't start from boot on Android 14+.">
+      <Section title="Voice" hint="Push-to-talk via the phone's recogniser/voice, standard UK English by default. Hands-free wake word has its own switch below.">
         <Row>
           <Btn onClick={() => void run(async () => {
             const text = await listenOnce();
@@ -84,10 +122,6 @@ export function Phase4Panel() {
           <GhostBtn onClick={() => void run(async () => speak("Hello, I am Docktron. This is my voice."))}>Preview voice</GhostBtn>
           <GhostBtn onClick={() => setVoice(resetVoiceToDefault())}>Reset to UK default</GhostBtn>
         </Row>
-        <Row>
-          <label style={{ fontSize: 13 }}><input type="checkbox" checked={voice.wakeEnabled} onChange={(e) => patchVoice({ wakeEnabled: e.target.checked })} /> Wake phrase (opt-in)</label>
-          <input style={{ ...inputStyle, maxWidth: 200 }} value={voice.wakePhrase} onChange={(e) => patchVoice({ wakePhrase: e.target.value })} />
-        </Row>
         <Note>Voice ID, if added, is a convenience gate only — never authentication for payments or unlock.</Note>
         {transcripts.map((t) => (
           <Row key={t.id}>
@@ -98,7 +132,39 @@ export function Phase4Panel() {
         ))}
       </Section>
 
-      <Section title="Model manager" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
+      <Section id="wake" title="🎙️ Wake word" hint="Say the wake phrase and Docktron starts listening — hands-free, no tapping. Off unless you switch it on.">
+        <Row>
+          <label style={{ fontSize: 15, fontWeight: 600 }}>
+            <input type="checkbox" checked={voice.wakeEnabled} onChange={(e) => {
+              const on = e.target.checked;
+              patchVoice({ wakeEnabled: on });
+              void (async () => {
+                try {
+                  // Lib helpers wrap plugin:docktronextra|wakeStart{phrase} /
+                  // wakeStop and persist the opt-in.
+                  const v = on ? await wakeStart(voice.wakePhrase) : await wakeStop();
+                  setWakeState(v.state);
+                } catch {
+                  setWakeState("not available here (needs the Android app + microphone permission)");
+                }
+              })();
+            }} /> Wake word on
+          </label>
+          <input style={{ ...inputStyle, maxWidth: 220 }} value={voice.wakePhrase} aria-label="Wake phrase"
+            onChange={(e) => patchVoice({ wakePhrase: e.target.value })} />
+          <GhostBtn onClick={refreshWake}>Check</GhostBtn>
+        </Row>
+        <p style={{ fontSize: 14, marginTop: 10 }}>
+          <span aria-hidden style={{
+            display: "inline-block", width: 10, height: 10, borderRadius: 999, marginRight: 8,
+            background: /listen/i.test(wakeState) ? "var(--docktron-mint, #2ee6a8)" : "var(--color-text-tertiary)",
+          }} />
+          {voice.wakeEnabled ? `Listening for “${voice.wakePhrase}” — ${wakeState}` : `Wake word is off — ${wakeState}`}
+        </p>
+        <Note>⚠ Battery: wake-word listening keeps the microphone on, so it uses noticeably more battery. Switch it off when you don't need it. Android may still stop background listening (and it can't start itself from boot on Android 14+) — if it goes quiet, toggle it off and on here.</Note>
+      </Section>
+
+      <Section id="models" title="Model manager — Gemma + GGUF" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
         <p style={{ fontSize: 14 }}>
           Gemma (LiteRT-LM): {gemma ? `${gemma.state}${gemma.done ? ` · ${Math.round(gemma.done * 100)}%` : ""}${gemma.lowMemory ? " · low-memory phone" : ""}` : "status unavailable here (Android app only)"}
         </p>
@@ -113,13 +179,50 @@ export function Phase4Panel() {
         {MODEL_CATALOGUE.map((m) => (
           <p key={m.name} style={{ fontSize: 13, margin: "8px 0" }}>
             <strong>{m.name}</strong> · {m.engine} · ~{m.sizeGb} GB · RAM {ramFit(m, deviceRam)}
-            {m.availableNow ? "" : " · catalogue only"}<br /><span style={{ opacity: 0.75 }}>{m.note}</span>
+            {m.availableNow ? "" : m.engine === "GGUF" ? " · download in the GGUF box below" : " · catalogue only"}
+            <br /><span style={{ opacity: 0.75 }}>{m.note}</span>
           </p>
         ))}
-        <Note>Honest partial: GGUF dual-engine needs a native plugin that is not in this tree yet; the catalogue and RAM badges are ready for it. No fake downloads.</Note>
+        <h4 style={{ margin: "16px 0 6px" }}>GGUF models</h4>
+        <p style={{ fontSize: 14 }}>GGUF status: {ggufState}</p>
+        <Row>
+          <select value={ggufModel} onChange={(e) => setGgufModel(e.target.value)} aria-label="GGUF model">
+            {MODEL_CATALOGUE.filter((m) => m.engine === "GGUF").map((m) => (
+              <option key={m.name} value={m.name}>{m.name} (~{m.sizeGb} GB)</option>
+            ))}
+          </select>
+          <Btn onClick={() => void run(async () => {
+            const entry = MODEL_CATALOGUE.find((m) => m.name === ggufModel);
+            if (!entry) throw new Error("Pick a GGUF model first.");
+            setGgufState(`downloading ${entry.name}… (Wi-Fi recommended)`);
+            await ggufDownload(entry);
+            setGgufState("downloaded — ready to chat below");
+            refreshGguf();
+          })}>Download / load GGUF</Btn>
+          <GhostBtn onClick={refreshGguf}>Refresh status</GhostBtn>
+        </Row>
+        <Row>
+          <input style={{ ...inputStyle, flex: 1, minWidth: 200 }} value={ggufPrompt}
+            onChange={(e) => setGgufPrompt(e.target.value)} placeholder="Test the GGUF model…" />
+          <Btn onClick={() => void run(async () => {
+            setGgufOut("thinking on-device…");
+            const v: unknown = await ggufChat(ggufPrompt);
+            setGgufOut(asText(v, "(empty reply)"));
+          })}>Chat test</Btn>
+        </Row>
+        {ggufOut ? <pre style={{ whiteSpace: "pre-wrap", fontSize: 13, maxHeight: 220, overflowY: "auto" }}>{ggufOut}</pre> : null}
+        <Note>GGUF runs fully on this phone — no key, no cloud. Bigger models answer better but need more RAM (see the fit badges above); if a model won't load, try a smaller one.</Note>
       </Section>
 
       <Section title="Providers (OpenAI-compatible)" hint="Your keys, your endpoints. Cloud calls are gated and badged; LAN providers work in Offline mode.">
+        <Note>🔐 Keys are kept in the Android Keystore vault on this phone — encrypted at rest, never sent anywhere except to the provider you chose.</Note>
+        <Row>
+          <GhostBtn onClick={() => void run(async () => {
+            await hydrateKeys();
+            setProviders(listProviders());
+            setStatus("Keys reloaded from the Android Keystore vault.");
+          })}>Reload keys from Keystore</GhostBtn>
+        </Row>
         <Row>
           <select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>
             {PROVIDER_PRESETS.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
