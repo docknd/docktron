@@ -4,9 +4,11 @@ import { useSearchParams } from "react-router";
 import { getAssistantName, getMode } from "../lib/docktron-safety";
 import { getLang, t } from "../lib/docktron-i18n";
 import { Phase1Panel } from "../components/docktron/Phase1Panel";
+import { Phase2Panel } from "../components/docktron/Phase2Panel";
 
 export const DOCKTRON_TABS = [
   { id: "presence", labelKey: "presence" },
+  { id: "browser", labelKey: "browser" },
 ] as const;
 export type DocktronTab = (typeof DOCKTRON_TABS)[number]["id"];
 
@@ -33,6 +35,7 @@ export function DocktronPage() {
         ))}
       </nav>
       {tab === "presence" ? <Phase1Panel /> : null}
+      {tab === "browser" ? <Phase2Panel /> : null}
     </div>
   );
 }

@@ -73,6 +73,17 @@
             </intent-filter>
         </service>
 
+        <!-- Docktron notification triage (Phase 2): off until user grants access. -->
+        <service
+            android:name=".DocktronNotificationListener"
+            android:exported="false"
+            android:label="Docktron triage"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- Gemma on the phone's graphics chip, where there is one. -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
