@@ -1,9 +1,15 @@
 // Docktron life admin (Phase 5): goals, negotiation limits, price tracking,
-// jobs (BYOK), tutor, news, podcast briefings. Guardrails throughout:
-// Docktron prepares and drafts; the human sends/applies/buys. No auto-apply,
-// no silent purchases, negotiation never exceeds your stated limit.
+// jobs (free no-key boards + BYOK Reed), tutor, news, podcast briefings.
+// Guardrails throughout: Docktron prepares and drafts; the human
+// sends/applies/buys. No auto-apply, no silent purchases, negotiation never
+// exceeds your stated limit. Job API keys live in the native vault (v0.3).
 import { audit, decision, getMode, scrubSecrets } from "./docktron-safety";
 import { fetchPageText, gate } from "./docktron-browser";
+import {
+  cachedKey, hydrateKeys, isNativeApp, jobVaultKey, persistKey, setCachedKey,
+} from "./docktron-native";
+
+export { hydrateKeys };
 
 export interface Goal { id: string; title: string; target: string; progress: number; createdAt: string; done: boolean }
 export interface Negotiation {
@@ -14,7 +20,11 @@ export interface PriceWatch {
   id: string; name: string; url: string; targetPrice: number;
   history: { at: string; price: number }[];
 }
-export interface JobResult { title: string; company: string; location: string; salary: string; url: string }
+export interface JobResult {
+  title: string; company: string; location: string; salary: string; url: string;
+  /** Which board it came from, e.g. "RemoteOK", "Arbeitnow", "Reed". */
+  source?: string;
+}
 export interface QuizQuestion { question: string; answer: string }
 
 const GOALS_KEY = "docktron.goals";
@@ -100,14 +110,133 @@ export function priceVerdict(w: PriceWatch): string {
 }
 
 // -------------------------------------------------------------------- jobs
-export function setJobKey(provider: "reed" | "adzuna", key: string): void {
-  let all: Record<string, string> = {};
-  try { all = JSON.parse(localStorage.getItem(JOBS_KEY) || "{}") as Record<string, string>; } catch { all = {}; }
-  if (key.trim()) all[provider] = key.trim(); else delete all[provider];
-  localStorage.setItem(JOBS_KEY, JSON.stringify(all));
+export type JobKeyProvider = "reed" | "adzuna";
+function readJobKeyRecord(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(JOBS_KEY) || "{}") as Record<string, string>; } catch { return {}; }
 }
-function jobKey(provider: "reed" | "adzuna"): string {
-  try { return (JSON.parse(localStorage.getItem(JOBS_KEY) || "{}") as Record<string, string>)[provider] ?? ""; } catch { return ""; }
+/**
+ * Save a job-board API key. On the phone it goes to the native vault with
+ * only a "" placeholder in localStorage; in a browser it stays local.
+ */
+export function setJobKey(provider: JobKeyProvider, key: string): void {
+  const value = key.trim();
+  setCachedKey(jobVaultKey(provider), value);
+  const all = readJobKeyRecord();
+  if (isNativeApp()) {
+    if (value) all[provider] = ""; else delete all[provider];
+    localStorage.setItem(JOBS_KEY, JSON.stringify(all));
+    void persistKey(jobVaultKey(provider), value);
+  } else {
+    if (value) all[provider] = value; else delete all[provider];
+    localStorage.setItem(JOBS_KEY, JSON.stringify(all));
+  }
+}
+function jobKey(provider: JobKeyProvider): string {
+  return cachedKey(jobVaultKey(provider)) || readJobKeyRecord()[provider] || "";
+}
+/** Whether a BYOK job key is saved (without exposing it). */
+export function hasJobKey(provider: JobKeyProvider): boolean {
+  return !!jobKey(provider);
+}
+
+function keywordMatch(keywords: string, haystack: string): boolean {
+  const terms = keywords.toLowerCase().split(/[^a-z0-9+#.]+/).filter((t) => t.length >= 2);
+  if (!terms.length) return true;
+  const hay = haystack.toLowerCase();
+  return terms.some((t) => hay.includes(t));
+}
+function salaryRange(min?: number, max?: number, currency = "$"): string {
+  if (!min && !max) return "not stated";
+  const fmt = (n: number) => `${currency}${Math.round(n / 1000)}k`;
+  if (min && max && min !== max) return `${fmt(min)}–${fmt(max)}`;
+  return fmt(min || max || 0);
+}
+
+/** RemoteOK public API payload -> JobResult[]. Pure; first array element is a legal notice. */
+export function parseRemoteOkJobs(data: unknown, keywords = ""): JobResult[] {
+  if (!Array.isArray(data)) return [];
+  const out: JobResult[] = [];
+  for (const raw of data) {
+    const j = raw as {
+      position?: string; company?: string; location?: string; url?: string;
+      salary_min?: number; salary_max?: number; tags?: string[]; description?: string;
+    };
+    if (!j.position || !j.url) continue; // skips the legal-notice element
+    const hay = `${j.position} ${j.company ?? ""} ${(j.tags ?? []).join(" ")}`;
+    if (!keywordMatch(keywords, hay)) continue;
+    out.push({
+      title: j.position,
+      company: j.company ?? "",
+      location: j.location || "Remote",
+      salary: salaryRange(j.salary_min, j.salary_max),
+      url: j.url,
+      source: "RemoteOK",
+    });
+  }
+  return out;
+}
+
+/** Arbeitnow public API payload -> JobResult[]. Pure. */
+export function parseArbeitnowJobs(data: unknown, keywords = ""): JobResult[] {
+  const list = (data as { data?: unknown[] })?.data;
+  if (!Array.isArray(list)) return [];
+  const out: JobResult[] = [];
+  for (const raw of list) {
+    const j = raw as {
+      title?: string; company_name?: string; location?: string; url?: string;
+      tags?: string[]; remote?: boolean; job_types?: string[];
+    };
+    if (!j.title || !j.url) continue;
+    const hay = `${j.title} ${j.company_name ?? ""} ${(j.tags ?? []).join(" ")}`;
+    if (!keywordMatch(keywords, hay)) continue;
+    out.push({
+      title: j.title,
+      company: j.company_name ?? "",
+      location: j.remote ? `${j.location || "Remote"} (remote)` : j.location || "",
+      salary: "not stated",
+      url: j.url,
+      source: "Arbeitnow",
+    });
+  }
+  return out;
+}
+
+/**
+ * Job search with NO API key: RemoteOK + Arbeitnow public APIs, filtered by
+ * keywords client-side (both boards are remote/tech-leaning — Reed BYOK
+ * remains the UK-local option). You apply; never auto-apply.
+ */
+export async function searchJobsFree(keywords: string, confirmed: boolean): Promise<JobResult[]> {
+  const blocked = gate("search", confirmed);
+  if (blocked) throw new Error(blocked);
+  audit("search", `free jobs ${scrubSecrets(keywords)}`, true);
+  const boards: { name: string; url: string; parse: (d: unknown, k: string) => JobResult[] }[] = [
+    { name: "RemoteOK", url: "https://remoteok.com/api", parse: parseRemoteOkJobs },
+    { name: "Arbeitnow", url: "https://www.arbeitnow.com/api/job-board-api", parse: parseArbeitnowJobs },
+  ];
+  const settled = await Promise.allSettled(boards.map(async (b) => {
+    const r = await fetch(b.url, { headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error(`${b.name} said ${r.status}`);
+    return b.parse(await r.json(), keywords);
+  }));
+  const results: JobResult[] = [];
+  const seen = new Set<string>();
+  const failures: string[] = [];
+  settled.forEach((s, i) => {
+    if (s.status === "fulfilled") {
+      for (const job of s.value) {
+        if (seen.has(job.url)) continue;
+        seen.add(job.url);
+        results.push(job);
+      }
+    } else {
+      failures.push(s.reason instanceof Error ? s.reason.message : `${boards[i]?.name ?? "board"} failed`);
+    }
+  });
+  if (!results.length && failures.length === boards.length) {
+    throw new Error(`Free job boards unreachable (${failures.join("; ")}). Check your connection, or use Reed with a key.`);
+  }
+  return results.slice(0, 30);
 }
 /** Reed (UK) job search with your free API key. You apply; never auto-apply. */
 export async function searchJobsReed(keywords: string, location: string, confirmed: boolean): Promise<JobResult[]> {
@@ -124,6 +253,7 @@ export async function searchJobsReed(keywords: string, location: string, confirm
     title: j.jobTitle, company: j.employerName, location: j.locationName,
     salary: j.minimumSalary ? `£${j.minimumSalary}–£${j.maximumSalary ?? j.minimumSalary}` : "not stated",
     url: j.jobUrl,
+    source: "Reed",
   }));
 }
 /** CV tailoring guardrail: flag invented-looking claims, never add credentials. */
@@ -161,16 +291,51 @@ export function scoreQuiz(questions: QuizQuestion[], answers: string[]): { corre
 
 // -------------------------------------------------------------------- news
 export interface NewsItem { title: string; link: string; summary: string }
+
+export interface NewsPreset { id: string; name: string; url: string }
+/** Free public RSS feeds, no key needed. */
+export const NEWS_PRESETS: NewsPreset[] = [
+  { id: "bbc-news", name: "BBC News", url: "https://feeds.bbci.co.uk/news/rss.xml" },
+  { id: "bbc-uk", name: "BBC UK", url: "https://feeds.bbci.co.uk/news/uk/rss.xml" },
+  { id: "bbc-essex", name: "BBC Essex", url: "https://feeds.bbci.co.uk/news/england/essex/rss.xml" },
+  { id: "bbc-tech", name: "BBC Technology", url: "https://feeds.bbci.co.uk/news/technology/rss.xml" },
+  { id: "guardian-uk", name: "The Guardian UK", url: "https://www.theguardian.com/uk/rss" },
+  { id: "guardian-world", name: "The Guardian World", url: "https://www.theguardian.com/world/rss" },
+];
+
+function decodeFeedEntities(s: string): string {
+  return s
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&"); // last, so &amp;lt; stays literal
+}
+
+/** RSS 2.0 <item> and Atom <entry> feeds -> NewsItem[]. Pure. */
 export function parseRss(xml: string): NewsItem[] {
   const tag = (block: string, name: string) => {
-    const m = block.match(new RegExp(`<${name}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${name}>`, "i"));
-    return (m?.[1] ?? "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
+    const m = block.match(new RegExp(`<${name}(?:\\s[^>]*)?>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${name}>`, "i"));
+    return decodeFeedEntities((m?.[1] ?? "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
   };
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 15).map((m) => ({
+  const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].map((m) => ({
     title: tag(m[1], "title"),
     link: tag(m[1], "link"),
     summary: tag(m[1], "description").slice(0, 240),
-  })).filter((n) => n.title);
+  }));
+  if (items.length) return items.filter((n) => n.title).slice(0, 15);
+  // Atom: <link href="..."/> and <summary>/<content>.
+  return [...xml.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry>/gi)]
+    .map((m) => {
+      const href = m[1].match(/<link[^>]*href="([^"]+)"/i)?.[1] ?? "";
+      return {
+        title: tag(m[1], "title"),
+        link: decodeFeedEntities(href),
+        summary: (tag(m[1], "summary") || tag(m[1], "content")).slice(0, 240),
+      };
+    })
+    .filter((n) => n.title)
+    .slice(0, 15);
 }
 export async function fetchNews(feedUrl: string, confirmed: boolean): Promise<NewsItem[]> {
   const blocked = gate("browse", confirmed);
@@ -179,6 +344,12 @@ export async function fetchNews(feedUrl: string, confirmed: boolean): Promise<Ne
   const r = await fetch(feedUrl);
   if (!r.ok) throw new Error(`Feed said ${r.status}.`);
   return parseRss(await r.text());
+}
+/** Fetch one of NEWS_PRESETS by id (or exact name). */
+export async function fetchNewsPreset(presetId: string, confirmed: boolean): Promise<NewsItem[]> {
+  const preset = NEWS_PRESETS.find((p) => p.id === presetId || p.name === presetId);
+  if (!preset) throw new Error(`Unknown news preset "${presetId}". Available: ${NEWS_PRESETS.map((p) => p.id).join(", ")}.`);
+  return fetchNews(preset.url, confirmed);
 }
 
 // ----------------------------------------------------------------- podcast
