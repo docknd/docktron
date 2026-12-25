@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-linux-android }
       - name: Install Android platform 36 and NDK 27
@@ -30,6 +30,7 @@ jobs:
             ~/.gradle/caches
           key: docktron-${{ hashFiles('android/src-tauri/Cargo.lock', 'frontend/package-lock.json') }}
           restore-keys: docktron-
+      - run: npm install -g npm@11
       - name: Frontend dependencies and build
         working-directory: frontend
         run: |
