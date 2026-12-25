@@ -31,7 +31,9 @@ fn main() {
             )
             .plugin("ultronpilot", plugin(&["state", "allow", "fly", "halt", "learn", "replay", "lessons", "unlearn"]))
             .plugin("ultroncommand", plugin(&["run", "lookup"]))
-            .plugin("ultronupdate", plugin(&["state", "get", "install"])),
+            .plugin("ultronupdate", plugin(&["state", "get", "install"]))
+            .plugin("docktronbubble", plugin(&["state", "show", "hide", "allow"]))
+            .plugin("docktronnotify", plugin(&["state", "allow", "list", "clear"])),
     )
     .expect("tauri build");
 }
