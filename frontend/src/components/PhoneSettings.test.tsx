@@ -9,7 +9,7 @@ import { NOTES } from '../lib/releaseNotes';
 
 type Props = Parameters<typeof PhoneSettings>[0];
 const settings: Props['settings'] = {
-  accent: 'docktron', ears: 'browser', lang: 'en-IN', engine: 'docktron', browserVoice: '', kokoroVoice: 'bf_emma', rate: 1, model: 'ultron-free',
+  accent: 'docktron', ears: 'browser', lang: 'en-GB', engine: 'docktron', browserVoice: '', kokoroVoice: 'bf_emma', rate: 1, model: 'ultron-free',
   replyStyle: 'short', callMe: 'sir', creator: '', autoListen: false, wakeWord: true, sensitivity: 3, pauseMs: 1600, bargeIn: true, look: 'orb', orb: 'neural',
 };
 const quiet: Props['updates'] = { mine: '1.0.6', update: null, step: 'none', percent: 0, error: '', open: false, close: vi.fn(), go: vi.fn(), show: vi.fn(), check: vi.fn() };
@@ -32,7 +32,7 @@ it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
   expect(names).toEqual(['AI and keys', 'Your PC', 'Voice and language', 'Conversation', 'Look and theme', 'About and help']);
-  for (const now of ['Add a free key', 'Female, English (India)', 'Short replies, calls you sir', 'Neural orb, Docktron red', 'Version 1.0.6']) expect(menu).toContain(now);
+  for (const now of ['Add a free key', 'Female, English (UK) — default', 'Short replies, calls you sir', 'Neural orb, Docktron red', 'Version 1.0.6']) expect(menu).toContain(now);
 });
 
 it('marks About and help when a new version is out', () => {
@@ -48,7 +48,7 @@ it('keeps every setting reachable', () => {
     ['other', ['API key', 'Model', 'API address']],
     ['pc', ['Standalone', 'Linked to my PC']],
     ['pc', ['Your PC answers with'], linked],
-    ['voice', ['Language you speak', 'Male', 'Female', 'Speaking speed', 'Say “Docktron” to start']],
+    ['voice', ['Language you speak', 'Male', 'Female', 'Speaking speed', 'Preview voice', 'Reset to UK default', 'Say “Docktron” to start']],
     ['voice', ['Voice engine', 'Emma'], linked],
     ['talk', ['Replies', 'Docktron calls you', 'Who made it']],
     ['talk', ['ADHD mode'], linked],
