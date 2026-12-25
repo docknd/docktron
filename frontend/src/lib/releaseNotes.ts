@@ -7,6 +7,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.3.1',
+    items: [
+      ['Wake word that actually listens', 'The wake phrase now uses a dedicated on-device keyword spotter: download the small model once in Voice, Wake word, switch it on, and say the phrase. No internet, no beeps, with a live test screen, sensitivity control and auto-off timer.'],
+      ['Desktop and web builds confirmed', 'Windows, Linux and web builds are published with every release alongside Android; macOS joins them when its build runner is available.'],
+    ],
+  },
+  {
     version: '0.3.0',
     items: [
       ['Bubble mini-chat and home-screen widget', 'Tap the floating bubble for a mini-chat over any app, and put Docktron on your home screen with the new widget. Essentials shows how to add it.'],
