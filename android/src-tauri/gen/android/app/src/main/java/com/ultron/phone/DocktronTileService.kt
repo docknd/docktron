@@ -22,7 +22,15 @@ class DocktronTileService : TileService() {
         if (BubbleService.running) {
             stopService(Intent(this, BubbleService::class.java))
         } else if (Settings.canDrawOverlays(this)) {
-            startService(Intent(this, BubbleService::class.java))
+            try {
+                startService(Intent(this, BubbleService::class.java))
+            } catch (_: Exception) {
+                // Background-start restriction: fall through to opening the app.
+                val open = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                @Suppress("DEPRECATION") startActivityAndCollapse(open)
+            }
         } else {
             val open = Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

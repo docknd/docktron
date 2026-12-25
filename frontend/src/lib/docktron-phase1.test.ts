@@ -5,6 +5,14 @@ import { parseCard, splitCards } from "./docktron-cards";
 import { parseInstant } from "./docktron-instant";
 import { getMode } from "./docktron-safety";
 
+const _store = new Map<string, string>();
+(globalThis as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => _store.get(k) ?? null,
+  setItem: (k: string, v: string) => { _store.set(k, v); },
+  removeItem: (k: string) => { _store.delete(k); },
+  clear: () => { _store.clear(); },
+  key: () => null, length: 0,
+} as Storage;
 beforeEach(() => localStorage.clear());
 
 describe("docktron i18n", () => {

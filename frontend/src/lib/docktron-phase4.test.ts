@@ -1,10 +1,19 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => { throw new Error("no tauri in tests"); } }));
 import { getVoiceSettings, setVoiceSettings, addTranscriptLine, transcriptToSrt } from "./docktron-voice";
 import {
   MODEL_CATALOGUE, activePal, activeSystemPrompt, addPal, addProvider,
   listProviders, providerBadge, ramFit, setActivePal,
 } from "./docktron-providers-pals";
 
+const _store = new Map<string, string>();
+(globalThis as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => _store.get(k) ?? null,
+  setItem: (k: string, v: string) => { _store.set(k, v); },
+  removeItem: (k: string) => { _store.delete(k); },
+  clear: () => { _store.clear(); },
+  key: () => null, length: 0,
+} as Storage;
 beforeEach(() => localStorage.clear());
 
 describe("docktron voice settings", () => {
