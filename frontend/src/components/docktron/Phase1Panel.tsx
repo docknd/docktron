@@ -49,7 +49,7 @@ export function Phase1Panel() {
   };
   const killSwitch = async () => {
     audit("pilot", "kill switch pressed", false);
-    await invoke("plugin:ultronpilot|halt").catch(() => undefined);
+    await invoke("plugin:docktronpilot|halt").catch(() => undefined);
     await invoke("plugin:docktronbubble|hide").catch(() => undefined);
     setStatus("Stopped: Pilot halted, bubble hidden. Mode unchanged — switch to Offline for a full cut-off.");
     refreshLog();

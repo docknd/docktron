@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import android.app.Activity
 import android.app.ActivityManager
@@ -72,7 +72,7 @@ class VaultArgs {
 }
 
 /**
- * Ultron's brain on the phone, without the PC.
+ * Docktron's brain on the phone, without the PC.
  * cloud: a chat request to an AI service that refuses calls from web pages (no CORS),
  *   only the ones listed in CLOUDS. Answers line by line.
  * gemma: Google's Gemma, running on this phone (LiteRT-LM). Nothing leaves the phone.
@@ -96,7 +96,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(CloudArgs::class.java)
         val uri = Uri.parse(args.url)
         if (uri.scheme != "https" || uri.authority !in CLOUDS || uri.path?.endsWith("/chat/completions") != true)
-            return invoke.reject("Not an AI service Ultron knows")
+            return invoke.reject("Not an AI service Docktron knows")
         work.execute {
             var c: HttpURLConnection? = null
             try {
@@ -167,7 +167,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun gemmawarm(invoke: Invoke) {
         if (model.exists()) work.execute {
-            try { synchronized(lock) { engine() } } catch (e: Throwable) { Log.w("Ultron", "Gemma", e) }
+            try { synchronized(lock) { engine() } } catch (e: Throwable) { Log.w("Docktron", "Gemma", e) }
         }
         invoke.resolve()
     }
@@ -210,7 +210,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 } catch (e: Throwable) {
                     if (stopped || spoke || !onGpu) throw e
                     // The graphics chip loaded it but can't run it: once more, on the processor.
-                    Log.w("Ultron", "Gemma on the graphics chip", e)
+                    Log.w("Docktron", "Gemma on the graphics chip", e)
                     synchronized(lock) { noGpu(); engine?.close(); engine = null }
                     reply()
                 }
@@ -218,7 +218,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.resolve()
             } catch (e: Throwable) {
                 if (stopped && onGpu) clearStrikes() // you stopped it, it didn't crash
-                Log.w("Ultron", "Gemma", e) // the engine's own words help nobody on screen
+                Log.w("Docktron", "Gemma", e) // the engine's own words help nobody on screen
                 invoke.reject(if (stopped) "Stopped" else "Gemma couldn’t run on this phone. Close other apps and try again, or add a free AI key.")
             }
         }
@@ -231,7 +231,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         clearParts()
         if (dir.usableSpace < SIZE + 500_000_000) return invoke.reject("Gemma needs 3 GB of free space. Clear some and try again.")
         val r = DownloadManager.Request(Uri.parse(MODEL_URL))
-            .setTitle("Gemma for Ultron")
+            .setTitle("Gemma for Docktron")
             .setDestinationInExternalFilesDir(activity, null, "gemma.part")
             .setAllowedOverMetered(false) // 2.5 GB: not on mobile data
         prefs.edit().putLong(ID, downloads.enqueue(r)).remove(GPU_STRIKES).remove(FAILED).commit()
@@ -329,7 +329,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     // ------------------------------------------------------- encrypted key vault
-    private val vaultPrefs by lazy { activity.getSharedPreferences("ultron_vault", Context.MODE_PRIVATE) }
+    private val vaultPrefs by lazy { activity.getSharedPreferences("docktron_vault", Context.MODE_PRIVATE) }
     private val vaultLock = Any()
 
     private fun vaultKey(): SecretKey {
@@ -365,7 +365,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                     }
                     invoke.resolve(out)
                 } catch (e: Exception) {
-                    Log.w("Ultron", "Vault read", e)
+                    Log.w("Docktron", "Vault read", e)
                     out.put("data", "")
                     invoke.resolve(out)
                 }
@@ -392,7 +392,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                     }
                     invoke.resolve()
                 } catch (e: Exception) {
-                    Log.w("Ultron", "Vault write", e)
+                    Log.w("Docktron", "Vault write", e)
                     invoke.reject(e.javaClass.simpleName)
                 }
             }
@@ -413,11 +413,11 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             "google" to "https://aistudio.google.com/apikey",
             "claude" to "https://platform.claude.com/settings/keys",
             "openai" to "https://platform.openai.com/api-keys",
-            "star" to "https://github.com/codeWithNitish01/OpenUltron",
-            "problem" to "https://github.com/codeWithNitish01/OpenUltron/issues/new",
-            "releases" to "https://github.com/codeWithNitish01/OpenUltron/releases",
-            "privacy" to "https://github.com/codeWithNitish01/OpenUltron#privacy",
-            "credits" to "https://github.com/codeWithNitish01/OpenUltron/blob/main/android/CREDITS.md",
+            "star" to "https://github.com/docknd/docktron",
+            "problem" to "https://github.com/docknd/docktron/issues/new",
+            "releases" to "https://github.com/docknd/docktron/releases",
+            "privacy" to "https://github.com/docknd/docktron#privacy",
+            "credits" to "https://github.com/docknd/docktron/blob/main/android/CREDITS.md",
         )
         // Gemma 4 E2B (Apache 2.0), text and pictures, pinned to one published version.
         const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm"
@@ -426,7 +426,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         const val ID = "download"
         const val FAILED = "failed"
         const val GPU_STRIKES = "gpu_strikes"
-        const val VAULT_ALIAS = "com.ultron.phone.vault"
+        const val VAULT_ALIAS = "com.docknd.docktron.vault"
         const val VAULT_IV = "iv"
         const val VAULT_CT = "ct"
     }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useNavigate } from 'react-router';
 import { ChevronDown, Crosshair, Eye, History, LayoutGrid, Mic, MicOff, Send, Settings2, Square, X } from 'lucide-react';
-import { authHeaders, fetchUltronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
+import { authHeaders, fetchDocktronDiagnostics, synthesizeSpeech, transcribeAudio } from '../lib/api';
 import { cameraCommand, checkLink, fetchHistory, hub, isSynced, listenOnce, loadLink, logTurn, LOOK_SAID, askedLook, lookCommand, onPhone, saveLink, shownLook, speakNative, stopNative, type Cam, type PhoneLink } from '../lib/phone';
 import { drawSphere, fire, makeMesh } from '../lib/neuralSphere';
 import { isHindi, replyIn } from '../lib/language';
@@ -14,7 +14,7 @@ import { shouldAutoStartMic, transcriptStandbyHint } from '../lib/handsFree';
 import { useSupporter } from '../lib/early';
 import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
-import { UltronTour, VOICE } from '../components/UltronTour';
+import { DocktronTour, VOICE } from '../components/DocktronTour';
 import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
 import { notesSeen, unseenNotes, type Notes } from '../lib/releaseNotes';
 import { PhoneSettings, pageBefore, WhatsNew, type SettingsPage } from '../components/PhoneSettings';
@@ -35,24 +35,20 @@ import { ErrorReportPanel } from '../components/ErrorReportPanel';
 import type { ErrorReportInput } from '../lib/errorReport';
 
 /**
- * Ultron voice mode — a holographic HUD around a reactive core.
+ * Docktron voice mode — a holographic HUD around a reactive core.
  * Loop: listen (browser VAD) -> transcribe -> stream reply (OmniRoute cloud
  * combo, local model as backup) -> speak sentence by sentence -> listen.
  * Rings are SVG rotated by CSS (GPU, crisp at any DPI); the core is the v3
  * neural orb (WebGL, lib/neuralOrb.ts), with the classic canvas web as fallback.
  */
 
-const REPO = 'github.com/codeWithNitish01/OpenUltron';
-// Tips: UPI in India, USDT (ERC-20) everywhere else. The UPI QR only, not its ID (a phone number).
-const USDT = '0x0FCC9898c5b9a3AC2961a05bAcd983405F3Bc584';
-const CUPS = ['coffee', 'chai', 'tea', 'café', 'Kaffee', 'té', 'चाय']; // one cup, every language
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Look = 'orb' | 'humanoid';
-type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
+type Line = { role: 'user' | 'docktron' | 'system'; text: string; meta?: string };
 
 const ACCENTS = {
-  ultron: { label: 'Ultron red', c: '#ff2a1f' },
+  docktron: { label: 'Docktron red', c: '#ff2a1f' },
   neon: { label: 'Neon blue', c: '#2f9bff' },
   arc: { label: 'Arc cyan', c: '#3ee6ff' },
   crimson: { label: 'Crimson', c: '#ff4d5e' },
@@ -80,7 +76,7 @@ export type Settings = {
   accent: Accent;
   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
   lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
-  engine: 'ultron' | 'browser' | 'kokoro';
+  engine: 'docktron' | 'browser' | 'kokoro';
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
   rate: number;
@@ -92,16 +88,16 @@ export type Settings = {
   wakeWord: boolean;
   sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
   pauseMs: number; // silence that ends your sentence
-  bargeIn: boolean; // talking while Ultron speaks interrupts it
-  look: Look; // phone: what Ultron opens with; by voice or the button it changes until you close it
+  bargeIn: boolean; // talking while Docktron speaks interrupts it
+  look: Look; // phone: what Docktron opens with; by voice or the button it changes until you close it
   orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
 };
 
 const DEFAULTS: Settings = {
-  accent: 'ultron',
+  accent: 'docktron',
   ears: 'browser',
   lang: 'en-IN',
-  engine: 'ultron',
+  engine: 'docktron',
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
@@ -123,10 +119,10 @@ const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
 const HISTORY_LIMIT = 12;
-const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
-const NEW_CHAT = /^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
+const FRESH_KEY = 'docktron.freshFrom'; // history before this (unix s) isn't sent to the model
+const NEW_CHAT = /^\W*(docktron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(docktron\W+)?forget (this|our) (conversation|chat)\W*$/i;
 const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
-// Saying just one of these while Ultron talks stops it, with no reply.
+// Saying just one of these while Docktron talks stops it, with no reply.
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
 const THRESHOLDS = [0.035, 0.026, 0.018, 0.012, 0.008];
 
@@ -147,9 +143,9 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<Verdi
 
 function loadSettings(): Settings {
   try {
-    const saved = JSON.parse(localStorage.getItem('ultron.settings') || '{}');
-    // Ultron -> Ultron: move old saved settings onto Ultron's voice and colour once.
-    if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron', accent: 'ultron' });
+    const saved = JSON.parse(localStorage.getItem('docktron.settings') || '{}');
+    // Docktron -> Docktron: move old saved settings onto Docktron's voice and colour once.
+    if (saved.docktron !== 2) Object.assign(saved, { docktron: 2, engine: 'docktron', accent: 'docktron' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
     if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
     // Phone, once: everyone starts with the neural orb, then chooses their own default in Settings.
@@ -176,16 +172,16 @@ function systemPrompt(s: Settings, brief = false): string {
         '(keep English tech words in Latin letters). Never write Hindi words in Latin letters: the voice cannot say them.';
   if (brief)
     return (
-      'You are Ultron, a calm, precise personal AI assistant speaking out loud. ' +
-      'Asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. Never call yourself Gemma. ' +
+      'You are Docktron, a calm, precise personal AI assistant speaking out loud. ' +
+      'Asked who you are or who made you, say exactly: I am Docktron, an Artificial Intelligence created by your creator. Never call yourself Gemma. ' +
       `${s.lang === 'hi-IN' ? language : 'Reply in English, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
       (s.callMe ? `Call the user "${s.callMe}" sometimes. ` : '') +
       `It is ${new Date().toLocaleString()}.`
     );
   return (
-    'Your name is Ultron: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
+    'Your name is Docktron: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
     'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. ' +
+    'If asked who you are or who made you, say exactly: I am Docktron, an Artificial Intelligence created by your creator. ' +
     // Without this it gave that line to every question about OmniRoute, models or speed.
     'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ' +
     'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
@@ -202,13 +198,13 @@ function cleanForSpeech(text: string, creator = ''): string {
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
     // ponytail: Nemotron ignores persona prompts (verified against NVIDIA's API
     // directly), so rename it in the output. Swap models if this ever leaks.
-    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Ultron')
-    .replace(/\bNemotron\b/gi, 'Ultron')
+    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Docktron')
+    .replace(/\bNemotron\b/gi, 'Docktron')
     .replace(/\b(a |an )?(large )?language model\b/gi, 'an Artificial Intelligence')
     .replace(/\b(trained|created|made|developed|built) by (the )?(researchers |team )?(from |at )?NVIDIA( researchers| team)?/gi, by)
     // Creator name is applied here, on this PC only; the cloud model never sees it.
     .replace(/\b(created |made |built )?by (your|my|the user's) creator\b/gi, by)
-    .replace(/\bbuilt on Ultron\b/gi, by)
+    .replace(/\bbuilt on Docktron\b/gi, by)
     .replace(/[*_#`>~]/g, '')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .replace(/\s+/g, ' ')
@@ -250,8 +246,8 @@ async function* streamTokens(url: string, body: object, signal: AbortSignal, hea
   }
 }
 
-/** Ultron's voice from the local server (deep neural voice + metallic effect). */
-async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
+/** Docktron's voice from the local server (deep neural voice + metallic effect). */
+async function docktronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
   const r = await fetch(hub() + '/v1/ultron/speak', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -275,7 +271,7 @@ function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
   );
 }
 
-export function UltronPage() {
+export function DocktronPage() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const settingsRef = useRef(settings);
@@ -285,18 +281,18 @@ export function UltronPage() {
   // First run: the setup tour (step VOICE records the owner's voice). null = closed.
   const [tour, setTour] = useState<number | null>(() =>
     // The tour is about the PC (and records your voice in the browser): not on the phone.
-    onPhone() || localStorage.getItem('ultron.toured') ? null : 0,
+    onPhone() || localStorage.getItem('docktron.toured') ? null : 0,
   );
   const tourRef = useRef(tour);
   // Phone, first run: choose what answers. Asked again only when nothing can.
   const [setup, setSetup] = useState<SetupStep | null>(() =>
-    onPhone() && !localStorage.getItem('ultron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
+    onPhone() && !localStorage.getItem('docktron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
   );
   const [local, setLocal] = useState(false); // Gemma, on this phone, is answering
-  const closeSetup = () => (localStorage.setItem('ultron.setup', '1'), setSetup(null));
-  // A thank-you note each time Ultron starts (a new window); one click closes it.
-  const [support, setSupport] = useState(() => !onPhone() && !sessionStorage.getItem('ultron.support'));
-  const closeSupport = () => (sessionStorage.setItem('ultron.support', '1'), setSupport(false));
+  const closeSetup = () => (localStorage.setItem('docktron.setup', '1'), setSetup(null));
+  // A thank-you note each time Docktron starts (a new window); one click closes it.
+  const [support, setSupport] = useState(false); // donation/support prompts removed in Docktron
+  const closeSupport = () => (sessionStorage.setItem('docktron.support', '1'), setSupport(false));
   const [month, setMonth] = useState({ done: 0, days: 0 });
   const [cup, setCup] = useState(0);
   useEffect(() => {
@@ -312,7 +308,7 @@ export function UltronPage() {
   const voiceSetupSeen = useRef(-1); // -1: not polled yet
   // Vision mode: the webcam fills the screen and each question carries one frame.
   const [vision, setVision] = useState(false);
-  // Pilot mode: Ultron drives the PC; the server owns it, so this only mirrors and switches it.
+  // Pilot mode: Docktron drives the PC; the server owns it, so this only mirrors and switches it.
   const [pilot, setPilot] = useState('');
   // On a phone, Pilot works in other apps (lib/pilot.ts). It asks for support at every switch-on.
   const [flying, setFlying] = useState(false);
@@ -355,7 +351,7 @@ export function UltronPage() {
   const pollRef = useRef<(() => void) | null>(null);
   tourRef.current = tour;
   const closeTour = useCallback(() => {
-    localStorage.setItem('ultron.toured', '1');
+    localStorage.setItem('docktron.toured', '1');
     setTour(null);
   }, []);
   type Action = { ts: number; channel: string; tool: string; args: string; result: string };
@@ -400,7 +396,7 @@ export function UltronPage() {
     setLog((l) => (l.length ? l : past.map((e) => ({ role: e.role, text: e.text, meta: e.from === 'phone' ? 'phone' : undefined }))));
     const fresh = Number(localStorage.getItem(FRESH_KEY) || 0); // "new conversation"
     if (!historyRef.current.length)
-      historyRef.current = past.filter((e) => e.ts > fresh).slice(-10).map((e) => ({ role: e.role === 'ultron' ? 'assistant' : 'user', content: e.text }));
+      historyRef.current = past.filter((e) => e.ts > fresh).slice(-10).map((e) => ({ role: e.role === 'docktron' ? 'assistant' : 'user', content: e.text }));
   }, []);
   useEffect(() => {
     let dead = false;
@@ -457,8 +453,8 @@ export function UltronPage() {
     setToolMenu(false);
     document.getElementById('jv-input')?.focus();
   };
-  // Owner lock: when on, only this window can change or restart Ultron.
-  const [locked, setLocked] = useState(() => !!localStorage.getItem('ultron.owner'));
+  // Owner lock: when on, only this window can change or restart Docktron.
+  const [locked, setLocked] = useState(() => !!localStorage.getItem('docktron.owner'));
   // Kept on the PC, so it also applies to the desktop voice and Telegram. null: no PC to ask.
   const [adhd, setAdhd] = useState<boolean | null>(null);
   useEffect(() => {
@@ -483,14 +479,14 @@ export function UltronPage() {
       void fetch(hub() + '/v1/ultron/owner', { method: 'POST', headers: authHeaders() })
         .then((r) => r.json())
         .then((d) => {
-          if (d.key) localStorage.setItem('ultron.owner', d.key);
+          if (d.key) localStorage.setItem('docktron.owner', d.key);
           setLocked(true);
         })
         .catch(() => undefined);
     } else {
       void fetch(hub() + '/v1/ultron/owner', { method: 'DELETE', headers: authHeaders() })
         .then(() => {
-          localStorage.removeItem('ultron.owner');
+          localStorage.removeItem('docktron.owner');
           setLocked(false);
         })
         .catch(() => undefined);
@@ -525,7 +521,7 @@ export function UltronPage() {
   // Which brain answers (local, cloud or hybrid) and that each dependency is up. Who answers
   // depends on the first part — "local" is this PC, though a vision question still posts its
   // frame to the cloud when a vision key is set — so the mode is worth a permanent chip
-  // rather than a log line; the rest is what turns "Ultron isn't working" into the one thing
+  // rather than a log line; the rest is what turns "Docktron isn't working" into the one thing
   // that has to be started, pulled or re-keyed.
   type BrainMode = { mode: 'local' | 'cloud' | 'hybrid' | 'none'; provider: string | null; local_model: string | null };
   type Health = BrainMode & {
@@ -615,9 +611,9 @@ export function UltronPage() {
   const heardRef = useRef<(said: string) => void>(() => {});
   const awakeRef = useRef(0); // follow-ups skip the wake word until this time
   const spokenRef = useRef(''); // reply currently being spoken (echo filter)
-  const spokeAtRef = useRef(0); // when Ultron last finished speaking
+  const spokeAtRef = useRef(0); // when Docktron last finished speaking
   const saidRef = useRef<{ at: number; text: string }[]>([]); // everything said in the last 20 s
-  /** Ultron just finished (or was cut off): remember the words, like the desktop app does. */
+  /** Docktron just finished (or was cut off): remember the words, like the desktop app does. */
   const markSpoke = () => {
     spokeAtRef.current = Date.now();
     saidRef.current = [...saidRef.current.filter((x) => Date.now() - x.at < 20000), { at: Date.now(), text: spokenRef.current }];
@@ -631,14 +627,14 @@ export function UltronPage() {
     setSettings((s) => {
       const next = { ...s, ...patch };
       try {
-        localStorage.setItem('ultron.settings', JSON.stringify(next));
+        localStorage.setItem('docktron.settings', JSON.stringify(next));
       } catch {
         /* private mode: settings just don't persist */
       }
       return next;
     });
 
-  // Ultron's look (orb or humanoid) is saved on the server, so a voice command, this panel and the
+  // Docktron's look (orb or humanoid) is saved on the server, so a voice command, this panel and the
   // Settings page agree. It is kept apart from the orb settings: switching must not restart the mic loop.
   const [look, setLookState] = useState<Look>(onPhone() ? settings.look : 'orb');
   // Phone: the humanoid takes a while to load, so the orb stays until it can be seen, and it stays
@@ -693,11 +689,11 @@ export function UltronPage() {
   }, [look, humanoidOrigin]);
   // Which side panels are folded away, remembered between visits.
   const [folded, setFolded] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem('ultron.folded') || '{}'); } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem('docktron.folded') || '{}'); } catch { return {}; }
   });
   const fold = (k: string) => setFolded((f) => {
     const next = { ...f, [k]: !f[k] };
-    try { localStorage.setItem('ultron.folded', JSON.stringify(next)); } catch { /* not saved */ }
+    try { localStorage.setItem('docktron.folded', JSON.stringify(next)); } catch { /* not saved */ }
     return next;
   });
 
@@ -736,17 +732,17 @@ export function UltronPage() {
   );
 
   /**
-   * True when *heard* is most likely Ultron's own voice coming back through
+   * True when *heard* is most likely Docktron's own voice coming back through
    * the mic: it overlaps the reply being spoken (or just spoken).
    * ponytail: word-overlap heuristic; headphones avoid echo entirely.
    */
   const isEcho = useCallback((heard: string): boolean => {
     const recent = phaseRef.current === 'speaking' || phaseRef.current === 'thinking' || Date.now() - spokeAtRef.current < 1500;
     if (!recent) {
-      // Later on, only a clear repeat of what Ultron said in the last 20 s is echo.
+      // Later on, only a clear repeat of what Docktron said in the last 20 s is echo.
       return isPastEcho(heard, saidRef.current.filter((x) => Date.now() - x.at < 20000).map((x) => x.text));
     }
-    // After Ultron stops, a short answer like "send"/"cancel" is the user,
+    // After Docktron stops, a short answer like "send"/"cancel" is the user,
     // even though the draft read-back contains those words.
     if (phaseRef.current === 'listening' && /^\s*(send|yes|yeah|ok|cancel|no|nope|haan|nahi|stop)\b/i.test(heard)) return false;
     const reply: string[] = spokenRef.current.toLowerCase().match(/[a-z0-9']+/g) ?? [];
@@ -762,7 +758,7 @@ export function UltronPage() {
   }, []);
 
   /**
-   * Cut Ultron's own words out of what was heard, keeping the user's. isEcho
+   * Cut Docktron's own words out of what was heard, keeping the user's. isEcho
    * judges the whole utterance, so when you talk over the tail of a reply the
    * mix ("…I said bug bounty. Could you please repeat the request…") slips
    * through. Any run of 3+ words that also runs in the reply is echo.
@@ -788,7 +784,7 @@ export function UltronPage() {
 
   /**
    * Always-on browser speech recognition (Edge: Azure, Chrome: Google): one
-   * continuous session for as long as the mic is on, also while Ultron talks.
+   * continuous session for as long as the mic is on, also while Docktron talks.
    * Words accumulate until you pause for `pauseMs`, so a short breath mid-
    * sentence doesn't cut you off. Returns false when unsupported (→ Whisper).
    */
@@ -818,7 +814,7 @@ export function UltronPage() {
       const from = uttFrom;
       uttFrom = -1;
       if (!said || isEcho(said)) return;
-      // Short phrases ("yes", "send", "Ultron") are checked too; only stop words
+      // Short phrases ("yes", "send", "Docktron") are checked too; only stop words
       // skip the check (stopping is harmless). Clips the server can't judge
       // (voice_id.MIN_SECONDS) pass there, except while a yes is pending.
       if (STOP_WORDS.test(said)) return heardRef.current(said);
@@ -862,7 +858,7 @@ export function UltronPage() {
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     r.onerror = (e: any) => {
-      console.warn('[ultron] speech recognition error:', e.error, e.message);
+      console.warn('[docktron] speech recognition error:', e.error, e.message);
       if (!['no-speech', 'aborted'].includes(e.error)) {
         setLog((l) => [...l, { role: 'system', text: `Speech recognition: ${e.error}${e.message ? ` (${e.message})` : ''}` }]);
       }
@@ -893,11 +889,11 @@ export function UltronPage() {
       window.setTimeout(() => startRecognitionRef.current(), retryMs);
       retryMs = 0;
     };
-    r.onstart = () => console.info('[ultron] speech recognition listening', r.lang);
+    r.onstart = () => console.info('[docktron] speech recognition listening', r.lang);
     try {
       r.start();
     } catch (e) {
-      console.warn('[ultron] speech recognition failed to start:', e);
+      console.warn('[docktron] speech recognition failed to start:', e);
       return false;
     }
     recogRef.current = r;
@@ -990,7 +986,7 @@ export function UltronPage() {
     // Drop the empty "thinking" reply line if it never got any text (e.g. stopped
     // while thinking): otherwise its "···" placeholder stays in the transcript.
     setLog((l) =>
-      l.length && l[l.length - 1].role === 'ultron' && !l[l.length - 1].text ? l.slice(0, -1) : l,
+      l.length && l[l.length - 1].role === 'docktron' && !l[l.length - 1].text ? l.slice(0, -1) : l,
     );
     if (onPhone()) stopNative();
     else speechSynthesis.cancel();
@@ -1053,7 +1049,7 @@ export function UltronPage() {
         (command && (await runCommand(command)));
       if (runId !== runIdRef.current) return;
       if (did) {
-        say({ role: 'ultron', text: did });
+        say({ role: 'docktron', text: did });
         go('speaking');
         await playBrowser(did, runId);
         if (runId !== runIdRef.current) return;
@@ -1063,7 +1059,7 @@ export function UltronPage() {
       if (onPhone() && flyingRef.current) {
         const said = await fly(text, loadLink(), abort.signal);
         if (runId !== runIdRef.current) return;
-        say({ role: 'ultron', text: said });
+        say({ role: 'docktron', text: said });
         go('speaking');
         await playBrowser(said, runId);
         if (runId !== runIdRef.current) return;
@@ -1074,7 +1070,7 @@ export function UltronPage() {
         historyRef.current = [];
         replyRef.current = '';
         localStorage.setItem(FRESH_KEY, String(Date.now() / 1000));
-        say({ role: 'ultron', text: 'Fresh start.' });
+        say({ role: 'docktron', text: 'Fresh start.' });
         abortRef.current = null;
         return resume();
       }
@@ -1089,7 +1085,7 @@ export function UltronPage() {
       // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
       const persona = [
         { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
-        { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
+        { role: 'assistant', content: `I am Docktron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
       ];
       // Away from the PC the phone looks things up itself; linked, the PC's brain does.
       const looked = onPhone() && !isSynced() ? (visionRef.current ? '' : HANDS_NOTE) + memoryNote() + (await facts(text, abort.signal)) : '';
@@ -1108,8 +1104,8 @@ export function UltronPage() {
         const audio =
           engine === 'kokoro'
             ? synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null)
-            : engine === 'ultron'
-              ? ultronSpeech(clean, abort.signal).catch(() => null)
+            : engine === 'docktron'
+              ? docktronSpeech(clean, abort.signal).catch(() => null)
               : null;
         playing = playing.then(async () => {
           if (runId !== runIdRef.current) return;
@@ -1130,9 +1126,9 @@ export function UltronPage() {
       }
       if (!image && onPhone() && visionRef.current) {
         // No permission, or another app holds the camera: say so, or the AI answers without a picture.
-        const blind = 'My camera shows me nothing. Allow the camera for Ultron in Android’s settings, or close it and open it again.';
+        const blind = 'My camera shows me nothing. Allow the camera for Docktron in Android’s settings, or close it and open it again.';
         historyRef.current.pop(); // nobody answered this question
-        say({ role: 'ultron', text: blind });
+        say({ role: 'docktron', text: blind });
         go('speaking');
         await playBrowser(blind, runId);
         if (runId !== runIdRef.current) return;
@@ -1149,7 +1145,7 @@ export function UltronPage() {
           : [
               // reasoning_effort none: Nemotron otherwise "thinks" silently first
               // (~1.7s vs 0.6s to first word); every combo model accepts it.
-              ['/omni/v1/chat/completions', { ...body, model: import.meta.env.VITE_ULTRON_CLOUD_MODEL || 'ultron-free', reasoning_effort: 'none' }, {}],
+              ['/omni/v1/chat/completions', { ...body, model: import.meta.env.VITE_DOCKTRON_CLOUD_MODEL || 'ultron-free', reasoning_effort: 'none' }, {}],
               // ponytail: local fallback only if the cloud fails before the first token.
               ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
             ];
@@ -1168,7 +1164,7 @@ export function UltronPage() {
 
       let full = '';
       let pending = '';
-      say({ role: 'ultron', text: '' });
+      say({ role: 'docktron', text: '' });
       // Show and voice text as it arrives, one finished sentence at a time.
       const feed = (delta: string) => {
         full += delta;
@@ -1182,7 +1178,7 @@ export function UltronPage() {
         const shown = cleanForSpeech(onPhone() ? full.replace(/\[[^\]]*$/, '') : full, s.creator);
         spokenRef.current = shown;
         replyRef.current = cleanForSpeech(full);
-        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown }]);
+        setLog((l) => [...l.slice(0, -1), { role: 'docktron', text: shown }]);
         let m: RegExpMatchArray | null;
         while ((m = pending.match(/^([\s\S]*?[.!?…।])(\s+)/))) {
           speak(m[1]);
@@ -1217,7 +1213,7 @@ export function UltronPage() {
             if (ev.type === 'effort') o.effort = ev.level;
             else if (ev.type === 'tool') {
               o.tools = Math.max(0, o.tools + (ev.phase === 'start' ? 1 : -1));
-              // Ultron is about to drive the PC: shrink the camera to a floating window.
+              // Docktron is about to drive the PC: shrink the camera to a floating window.
               if (ev.phase === 'start' && visionRef.current && /^(browser_|desktop_|open_app|open_website)/.test(ev.name))
                 visionMini.current?.();
             }
@@ -1230,13 +1226,13 @@ export function UltronPage() {
                 steps: detail?.steps,
                 provider: detail?.provider,
                 model: detail?.model || s.model,
-                backend: 'ultron brain (/v1/ultron/reply/stream)',
+                backend: 'docktron brain (/v1/ultron/reply/stream)',
                 error: detail?.error,
               });
               // The wiring goes in the report's Diagnostics section, so a maintainer
               // sees provider/model/URLs without asking for them. Late by a moment:
               // it fills the panel that is already on screen.
-              void fetchUltronDiagnostics().then((diagnostics) => {
+              void fetchDocktronDiagnostics().then((diagnostics) => {
                 if (!diagnostics || runId !== runIdRef.current) return;
                 setErrorReport((prev) => (prev ? { ...prev, diagnostics } : prev));
               });
@@ -1292,7 +1288,7 @@ export function UltronPage() {
       if (alone.length && !full)
         setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
-        // An empty answer means the server heard Ultron's own voice (from this or the
+        // An empty answer means the server heard Docktron's own voice (from this or the
         // desktop app) and dropped it: take the misheard line back out, quietly.
         // (Real failures never come back empty: they say sorry or use the local model.)
         historyRef.current.pop();
@@ -1323,14 +1319,14 @@ export function UltronPage() {
       const runId = ++runIdRef.current;
       const s = settingsRef.current;
       const shown = cleanForSpeech(text, s.creator);
-      say({ role: 'ultron', text: shown });
+      say({ role: 'docktron', text: shown });
       spokenRef.current = shown;
       go('speaking');
       for (const part of shown.match(/[^.!?…।]+[.!?…।]*\s*/g) || [shown]) {
         if (runId !== runIdRef.current) return;
         if (s.engine !== 'browser') {
-          const blob = await (s.engine === 'ultron'
-            ? ultronSpeech(part)
+          const blob = await (s.engine === 'docktron'
+            ? docktronSpeech(part)
             : synthesizeSpeech(part, { voiceId: s.kokoroVoice, speed: s.rate })).catch(() => null);
           if (blob) await playKokoro(blob, runId);
           else await playBrowser(part, runId);
@@ -1379,8 +1375,8 @@ export function UltronPage() {
   const handleHeard = useCallback(
     async (raw: string) => {
       let said = raw.trim();
-      console.info('[ultron] heard:', JSON.stringify(said));
-      // Always listening: speaking over Ultron interrupts it (echo of its own
+      console.info('[docktron] heard:', JSON.stringify(said));
+      // Always listening: speaking over Docktron interrupts it (echo of its own
       // voice was already filtered out by the recognizer).
       if (phaseRef.current === 'thinking' || phaseRef.current === 'speaking') {
         if (!settingsRef.current.bargeIn) return;
@@ -1388,7 +1384,7 @@ export function UltronPage() {
         if (!STOP_WORDS.test(said) && !isBargeIn(said, spokenRef.current)) return;
         interrupt();
       }
-      // "stop" / "wait" just silences Ultron (already done above); no reply.
+      // "stop" / "wait" just silences Docktron (already done above); no reply.
       if (STOP_WORDS.test(said)) return resume();
       const ignore = (why: string) => {
         if (said) setLog((l) => [...l, { role: 'system', text: `Ignored “${said}” (${why}).` }]);
@@ -1397,12 +1393,12 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       if (settingsRef.current.wakeWord) {
-        // ponytail: fuzzy list of how speech-to-text tends to mishear "Ultron".
-        const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
+        // ponytail: fuzzy list of how speech-to-text tends to mishear "Docktron".
+        const WAKE = /\b(docktron|docktrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
         // Only the first question needs the wake word; follow-ups within
-        // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
+        // FOLLOW_UP_MS of Docktron finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('no “Ultron” wake word — turn it off in Settings to talk freely');
+        if (!awake && !WAKE.test(said)) return ignore('no “Docktron” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
         said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
       }
@@ -1419,7 +1415,7 @@ export function UltronPage() {
   const finishUtterance = useCallback(async () => {
     go('thinking');
     const blob = await stopRecorder();
-    console.info('[ultron] utterance recorded:', blob?.size ?? 0, 'bytes');
+    console.info('[docktron] utterance recorded:', blob?.size ?? 0, 'bytes');
     if (!blob || blob.size < 2000) return resume();
     try {
       // Only the owner's voice gets answered here too (a no-op until a voice is learned).
@@ -1580,7 +1576,7 @@ export function UltronPage() {
   }, [actions, draft, navigate, onCore, showSettings, shutdown, toolsOpen]);
 
   useEffect(() => () => shutdown(), [shutdown]);
-  // The setup's sentences start with "Ultron": don't answer them.
+  // The setup's sentences start with "Docktron": don't answer them.
   useEffect(() => {
     if (tour !== null) {
       interrupt();
@@ -1747,7 +1743,7 @@ export function UltronPage() {
       const c = size / 2;
       const col = ACCENTS[settingsRef.current.accent].c;
 
-      // Ultron's mind: synapses fire on each change of state, with the voice, and nonstop while thinking
+      // Docktron's mind: synapses fire on each change of state, with the voice, and nonstop while thinking
       if (p !== lastPhase) {
         fire(mesh, p === 'thinking' ? 14 : p === 'idle' ? 2 : 8, 6);
         lastPhase = p;
@@ -1777,7 +1773,7 @@ export function UltronPage() {
     idle: 'Standby',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
-        ? 'Listening for “Ultron”'
+        ? 'Listening for “Docktron”'
         : settings.wakeWord
           ? `Listening · follow-up ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}s`
           : 'Listening',
@@ -1798,15 +1794,15 @@ export function UltronPage() {
           miniRef={visionMini}
           busy={phase === 'thinking' || phase === 'speaking'}
           onGesture={(g) => {
-            if (g === 'stop') interrupt(); // open palm held while Ultron talks
+            if (g === 'stop') interrupt(); // open palm held while Docktron talks
             else void respond('What is this?'); // finger held up: ask about what's in view
           }}
         />
       )}
       {headKept.current && (
         <div className="jv-humanoid" style={covered || look !== 'humanoid' ? { display: 'none' } : shown !== look ? { opacity: 0 } : undefined} aria-hidden>
-          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="Ultron humanoid" tabIndex={-1}
-            // its own opaque origin: code it loads from the CDN can never call Ultron's API
+          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="Docktron humanoid" tabIndex={-1}
+            // its own opaque origin: code it loads from the CDN can never call Docktron's API
             sandbox="allow-scripts"
             // Android shows a blank white page until it has loaded
             style={{ visibility: 'hidden' }} onLoad={(e) => { e.currentTarget.style.visibility = 'visible'; }} />
@@ -1817,7 +1813,7 @@ export function UltronPage() {
       {/* Credit on every launch and in every screen recording */}
       <div className="jv-splash" aria-hidden>
         <div className="jv-brand">U·L·T·R·O·N</div>
-        <div className="jv-sub">Open Ultron · by Nitish</div>
+        <div className="jv-sub">Open Docktron · by docknd</div>
         <div className="jv-sub jv-url">{REPO}</div>
       </div>
 
@@ -1837,7 +1833,7 @@ export function UltronPage() {
           onPilotCard={(next) => {
             setPilotCard(null);
             if (next === 'start') setFlying(true);
-            if (next === 'coffee') setSupport(true);
+            
           }}
           draft={draft}
           sheet={sheet}
@@ -1863,7 +1859,7 @@ export function UltronPage() {
                 ))}
               </ol>
             ) : (
-              <p className="ph-empty">{link === 'synced' ? 'Nothing yet. Ask me to do something on your PC.' : 'Link your PC in Settings to see what Ultron does there.'}</p>
+              <p className="ph-empty">{link === 'synced' ? 'Nothing yet. Ask me to do something on your PC.' : 'Link your PC in Settings to see what Docktron does there.'}</p>
             )
           }
           pc={
@@ -1895,7 +1891,7 @@ export function UltronPage() {
             {link === 'pc' ? 'Neural interface · online' : link === 'synced' ? 'Phone · linked to PC' : 'Phone · standalone'}
           </div>
           <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-            Open Ultron · {REPO}
+            Open Docktron · {REPO}
           </a>
           {brain && (
             <div className="jv-deps" aria-label="Connections" title={healthTitle(brain)}>
@@ -1930,11 +1926,11 @@ export function UltronPage() {
             onClick={() => setVision((v) => !v)}
             aria-label={vision ? 'Exit vision mode' : 'Vision mode'}
             aria-pressed={vision}
-            title="Vision mode: show Ultron anything through your webcam"
+            title="Vision mode: show Docktron anything through your webcam"
           >
             <Eye size={18} />
           </button>
-          <button className="jv-icon" onClick={openActions} aria-label="Activity log" title="Everything Ultron did">
+          <button className="jv-icon" onClick={openActions} aria-label="Activity log" title="Everything Docktron did">
             <History size={18} />
           </button>
           <button className="jv-icon" onClick={() => setShowSettings(true)} aria-label="Settings">
@@ -1971,7 +1967,7 @@ export function UltronPage() {
             {!log.some((l) => l.role !== 'system') && <p className="jv-hint">{transcriptStandbyHint(!!settings.autoListen, !!settings.wakeWord)}</p>}
             {log.map((l, i) => (l.role !== 'system' || isIgnoredNote(l.text)) && (
               <p key={i} className={`jv-line jv-${l.role}`}>
-                <b>{l.role === 'user' ? 'You' : l.role === 'ultron' ? 'Ultron' : 'System'}</b>
+                <b>{l.role === 'user' ? 'You' : l.role === 'docktron' ? 'Docktron' : 'System'}</b>
                 {l.text || <span className="jv-dots" aria-label="thinking">···</span>}
               </p>
             ))}
@@ -2020,7 +2016,7 @@ export function UltronPage() {
                 className={`jv-vis-pill ${pilot ? 'jv-on' : ''}`}
                 onClick={togglePilot}
                 aria-pressed={!!pilot}
-                title="Pilot mode: tell Ultron what to do and it drives your mouse and keyboard. Esc twice stops it."
+                title="Pilot mode: tell Docktron what to do and it drives your mouse and keyboard. Esc twice stops it."
               >
                 <Crosshair size={16} aria-hidden /> {pilot ? `Pilot · ${pilot.slice(0, 28)}` : 'Pilot mode'}
               </button>
@@ -2075,7 +2071,7 @@ export function UltronPage() {
             <dt>Ears</dt>
             <dd>{settings.ears === 'browser' ? `Browser · ${settings.lang}` : 'Whisper · local'}</dd>
             <dt>Voice</dt>
-            <dd>{settings.engine === 'ultron' ? 'Ultron' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser' : `Kokoro · ${settings.kokoroVoice}`}</dd>
+            <dd>{settings.engine === 'docktron' ? 'Docktron' : settings.engine === 'browser' ? pickBrowserVoice(settings.browserVoice)?.name.replace(/^Microsoft /, '') || 'Browser' : `Kokoro · ${settings.kokoroVoice}`}</dd>
             <dt>Uptime</dt>
             <dd>{stats ? uptime(stats.uptime_s) : 'connecting…'}</dd>
           </dl>
@@ -2083,7 +2079,7 @@ export function UltronPage() {
           </div>
         </aside>
 
-        <aside className={`jv-panel jv-now ${folded.now ? 'jv-folded' : ''}`} aria-label="What Ultron is doing" aria-live="polite">
+        <aside className={`jv-panel jv-now ${folded.now ? 'jv-folded' : ''}`} aria-label="What Docktron is doing" aria-live="polite">
           <button className="jv-fold" onClick={() => fold('now')} aria-expanded={!folded.now}>
             <h2>Now</h2>
             <span className="jv-sum"><span className={`jv-pulse jv-pulse-${phase}`} />{statusText}</span>
@@ -2167,7 +2163,7 @@ export function UltronPage() {
         )}
         </div>
         {/* Fullscreen vision is the only place the captions render, and there the status
-            line ("Listening for “Ultron”" or "Listening · follow-up 12s") is the only cue
+            line ("Listening for “Docktron”" or "Listening · follow-up 12s") is the only cue
             that voice is on. In the stage's own stack the captions sit above the input bar
             and push the status up instead of covering it (#250). */}
         {vision && !onPhone() && visionFloat === 'none' && (
@@ -2212,7 +2208,7 @@ export function UltronPage() {
             ))}
           </div>
         )}
-        <label className="sr-only" htmlFor="jv-input">Message Ultron</label>
+        <label className="sr-only" htmlFor="jv-input">Message Docktron</label>
         <input id="jv-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a command…" autoComplete="off" />
         <button type="submit" className="jv-icon" aria-label="Send" disabled={!draft.trim()}>
           <Send size={18} />
@@ -2230,7 +2226,7 @@ export function UltronPage() {
                 <X size={18} />
               </button>
             </div>
-            <p className="jv-hint">Every tool Ultron used, newest first. Secrets and codes are hidden.</p>
+            <p className="jv-hint">Every tool Docktron used, newest first. Secrets and codes are hidden.</p>
             {actions.length === 0 && <p className="jv-hint">Nothing yet.</p>}
             <ol>
               {actions.map((a, i) => (
@@ -2250,76 +2246,7 @@ export function UltronPage() {
         </div>
       )}
 
-      {tour !== null && <UltronTour key={tour} start={tour} onClose={closeTour} />}
-      {support && tour === null && (
-        <div className="jv-scrim jv-tour-scrim" onClick={closeSupport}>
-          <section className="jv-panel jv-support" role="dialog" aria-label="Support Ultron" onClick={(e) => e.stopPropagation()}>
-            <header className="jv-support-top">
-              <small>{month.done ? 'ULTRON // YOUR MONTH, WRAPPED' : 'ULTRON // HELLO, HUMAN'}</small>
-              <button className="jv-icon" onClick={closeSupport} aria-label="Close" autoFocus>
-                <X size={18} />
-              </button>
-            </header>
-            {month.done > 0 && (
-              <div className="jv-wrapped">
-                <div>
-                  <big>{month.done >= 500 ? '500+' : month.done}</big>
-                  <small>things I did for you</small>
-                </div>
-                <div>
-                  <big>{month.days}</big>
-                  <small>{month.days === 1 ? 'day' : 'days'} we worked together</small>
-                </div>
-                <div>
-                  <big>0</big>
-                  <small>ads, trackers or paywalls</small>
-                </div>
-              </div>
-            )}
-            <h2 className="jv-punch">
-              {month.done ? "If I've been useful, is that worth one " : 'Free, private, no ads. If you like me, buy my human a '}
-              <span className="jv-cuppa" key={cup}>
-                {CUPS[cup % CUPS.length]}
-              </span>
-              ? ☕
-            </h2>
-            <div className="jv-support-cards">
-              <article>
-                <small>Free</small>
-                <h3>⭐ Star on GitHub</h3>
-                <p>Costs nothing. Helps others find me.</p>
-                <a className="jv-reset jv-go" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-                  Give a star
-                </a>
-              </article>
-              <article>
-                <small>From India · UPI</small>
-                <h3>A chai or coffee ☕</h3>
-                <img src="/support/upi.png" alt="UPI QR code" />
-                <p>Scan with any UPI app</p>
-              </article>
-              <article>
-                <small>Outside India · crypto</small>
-                <h3>USDT (ERC-20)</h3>
-                <img src="/support/usdt-erc20.png" alt="QR code for the USDT (ERC-20) address" />
-                <button className="jv-reset" onClick={() => void navigator.clipboard.writeText(USDT)}>
-                  Copy address
-                </button>
-              </article>
-            </div>
-            <p className="jv-support-foot">
-              Supporters join the{' '}
-              <a href={`https://${REPO}#hall-of-fame`} target="_blank" rel="noopener noreferrer">
-                Hall of fame ♥
-              </a>
-              . Built by one human, mostly at 3 AM; Ultron stays free either way.{' '}
-              <button className="jv-later" onClick={closeSupport}>
-                Maybe later
-              </button>
-            </p>
-          </section>
-        </div>
-      )}
+      {tour !== null && <DocktronTour key={tour} start={tour} onClose={closeTour} />}
       {setup && <PhoneSetup step={setup} onStep={setSetup} link={phoneLink} onSave={savePhoneLink} onScan={() => (setVision(false), setScan(true))} onClose={closeSetup} />}
       {scan && (
         <PhoneScan
@@ -2358,7 +2285,7 @@ export function UltronPage() {
       )}
       {showSettings && !onPhone() && (
         <div className="jv-scrim" onClick={() => setShowSettings(false)}>
-          <aside className="jv-drawer" role="dialog" aria-label="Ultron settings" onClick={(e) => e.stopPropagation()}>
+          <aside className="jv-drawer" role="dialog" aria-label="Docktron settings" onClick={(e) => e.stopPropagation()}>
             <div className="jv-drawer-head">
               <h2>Settings</h2>
               <button className="jv-icon" onClick={() => setShowSettings(false)} aria-label="Close settings">
@@ -2430,7 +2357,7 @@ export function UltronPage() {
                 <option value="en-IN">English (India)</option>
                 <option value="en-GB">English (UK)</option>
                 <option value="en-US">English (US)</option>
-                <option value="hi-IN">Hindi (Ultron replies in Hindi)</option>
+                <option value="hi-IN">Hindi (Docktron replies in Hindi)</option>
                 <option value="pt-BR">Português (Brasil)</option>
               </select>
             </label>
@@ -2438,7 +2365,7 @@ export function UltronPage() {
             <label>
               Voice engine
               <select value={settings.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                <option value="ultron">Ultron (deep, metallic)</option>
+                <option value="docktron">Docktron (deep, metallic)</option>
                 <option value="browser">Instant (browser neural voices)</option>
                 <option value="kokoro">Kokoro (local, ~3 s per sentence)</option>
               </select>
@@ -2485,7 +2412,7 @@ export function UltronPage() {
             </label>
 
             <label>
-              Ultron calls you
+              Docktron calls you
               <input value={settings.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="sir" />
             </label>
 
@@ -2495,13 +2422,13 @@ export function UltronPage() {
             </label>
 
             <label>
-              Pause before Ultron answers <output>{(settings.pauseMs / 1000).toFixed(1)} s</output>
+              Pause before Docktron answers <output>{(settings.pauseMs / 1000).toFixed(1)} s</output>
               <input type="range" min="800" max="3000" step="100" value={settings.pauseMs} onChange={(e) => update({ pauseMs: Number(e.target.value) })} />
             </label>
 
             <label className="jv-check">
               <input type="checkbox" checked={settings.bargeIn} onChange={(e) => update({ bargeIn: e.target.checked })} />
-              Interrupt Ultron by talking over it (best with headphones)
+              Interrupt Docktron by talking over it (best with headphones)
             </label>
 
             <label>
@@ -2515,7 +2442,7 @@ export function UltronPage() {
             </label>
             <label className="jv-check">
               <input type="checkbox" checked={settings.wakeWord} onChange={(e) => update({ wakeWord: e.target.checked })} />
-              Say “Ultron” to start (follow-ups within 30 s don’t need it)
+              Say “Docktron” to start (follow-ups within 30 s don’t need it)
             </label>
 
             <fieldset>
@@ -2539,11 +2466,11 @@ export function UltronPage() {
               <legend>Owner lock</legend>
               <label className="jv-check">
                 <input type="checkbox" checked={locked} onChange={(e) => toggleOwner(e.target.checked)} />
-                Lock this Ultron to me
+                Lock this Docktron to me
               </label>
               <p className="jv-hint">
-                On, only this window can change or restart Ultron. A copied build has no key, so it
-                can’t claim to be yours. Off, Ultron runs open for anyone.
+                On, only this window can change or restart Docktron. A copied build has no key, so it
+                can’t claim to be yours. Off, Docktron runs open for anyone.
               </p>
             </fieldset>
             <fieldset>
@@ -2560,7 +2487,7 @@ export function UltronPage() {
               </button>
               {pairing && (
                 <p className="jv-hint jv-pair">
-                  {pairing.address && <><LinkQr address={pairing.address} pairKey={pairing.key} /><br />On the phone: Ultron, Settings, Your PC, Linked to my PC, Scan the QR code. The phone also gets your AI keys (nothing else), so keep this code to yourself.<br /></>}
+                  {pairing.address && <><LinkQr address={pairing.address} pairKey={pairing.key} /><br />On the phone: Docktron, Settings, Your PC, Linked to my PC, Scan the QR code. The phone also gets your AI keys (nothing else), so keep this code to yourself.<br /></>}
                   PC address: {pairing.address ?? 'install Tailscale, sign in, then press Pair again'}
                   <br />
                   Pairing key: <code>{pairing.key}</code>
@@ -2578,43 +2505,14 @@ export function UltronPage() {
                 Unpairing blocks phones from this PC, but AI keys already copied stay on the phone. If a phone is lost, replace your AI keys.
               </p>
             </fieldset>
-            <fieldset>
-              <legend>Supporter</legend>
-              {supporter ? (
-                <p className="jv-hint">
-                  ♥ Thank you, {supporter.who}. New features reach you first
-                  {supporter.exp < '2090' ? `, until ${supporter.exp}` : ''}.
-                </p>
-              ) : (
-                <>
-                  <label>
-                    Supporter key
-                    <input
-                      value={supKey}
-                      onChange={(e) => (setSupKey(e.target.value), setSupError(''))}
-                      placeholder="PRO1...."
-                      spellCheck={false}
-                    />
-                  </label>
-                  <button className="jv-reset" disabled={!supKey.trim()} onClick={() => void addKey(supKey)}>
-                    Add key
-                  </button>
-                  <p className="jv-hint">
-                    {supError ||
-                      'Supporters get new features about six weeks before everyone else. Everything else stays free.'}
-                  </p>
-                </>
-              )}
-            </fieldset>
+            
             <button className="jv-reset" onClick={() => (setShowSettings(false), setTour(0))}>
               Replay the setup tour
             </button>
             <button className="jv-reset" onClick={() => update(DEFAULTS)}>
               Reset to defaults
             </button>
-            <button className="jv-reset" onClick={() => (setShowSettings(false), setSupport(true))}>
-              Support Ultron ♥
-            </button>
+            
           </aside>
         </div>
       )}
@@ -2786,7 +2684,7 @@ const CSS = `
 .jv-log-body{overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .jv-line{flex:none;margin:0;font-size:15px;line-height:1.55}
 .jv-line b{display:block;font:600 11px/1.6 "Cascadia Mono",Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
-.jv-ultron b{color:var(--acc)}
+.jv-docktron b{color:var(--acc)}
 .jv-system{color:#ffb4a8;font-size:13px}
 .jv-hint{margin:0;color:var(--muted);font-size:14px}
 .jv-dots{animation:jv-blink 1s steps(2) infinite}

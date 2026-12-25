@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 /** One voice of the phone's text-to-speech, without Android types, so a plain test can check the choice. */
 data class VoiceInfo(val name: String, val lang: String, val country: String, val quality: Int, val network: Boolean, val installed: Boolean = true)

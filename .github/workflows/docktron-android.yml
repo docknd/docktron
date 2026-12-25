@@ -4,7 +4,7 @@ on:
   push:
     branches: ["feat/docktron-*"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -40,11 +40,16 @@ jobs:
       - name: Rename Android package to com.docknd.docktron
         run: |
           cd android/src-tauri/gen/android
-          grep -rl 'com\.ultron\.phone' . --include='*.kt' --include='*.kts' --include='*.xml' --include='*.json' | xargs -r sed -i 's/com\.ultron\.phone/com.docknd.docktron/g'
+          grep -rl 'com\.ultron\.phone\|com\.docktron\.phone' . --include='*.kt' --include='*.kts' --include='*.xml' --include='*.json' | xargs -r sed -i 's/com\.ultron\.phone/com.docknd.docktron/g; s/com\.docktron\.phone/com.docknd.docktron/g'
           for d in app/src/main/java app/src/test/java app/src/androidTest/java; do
             if [ -d "$d/com/ultron/phone" ]; then mkdir -p "$d/com/docknd"; mv "$d/com/ultron/phone" "$d/com/docknd/docktron"; rmdir "$d/com/ultron" 2>/dev/null || true; fi
           done
           grep -rn 'com.ultron' app/src/main/AndroidManifest.xml app/build.gradle.kts || true
+      - name: Increasing versionCode
+        run: |
+          CODE=$((2000 + GITHUB_RUN_NUMBER))
+          sed -i "s/versionCode = .*/versionCode = $CODE/" android/src-tauri/gen/android/app/build.gradle.kts
+          grep versionCode android/src-tauri/gen/android/app/build.gradle.kts
       - name: Build debug APK (aarch64)
         working-directory: android
         run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
@@ -53,6 +58,36 @@ jobs:
           mkdir -p out
           find android/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} out/Docktron-debug.apk \;
           ls -lh out/
+      - name: Sign with stable Docktron key (so in-app updates install over)
+        env:
+          KS_B64: ${{ secrets.DOCKTRON_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.DOCKTRON_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.DOCKTRON_KEY_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > /tmp/docktron.jks
+            BT=$ANDROID_HOME/build-tools/36.0.0
+            $BT/zipalign -f -p 4 out/Docktron-debug.apk out/aligned.apk
+            $BT/apksigner sign --ks /tmp/docktron.jks --ks-pass "pass:$KS_PW" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KS_PW" --out out/Docktron-debug.apk out/aligned.apk
+            $BT/apksigner verify --print-certs out/Docktron-debug.apk | head -3
+            rm -f /tmp/docktron.jks out/aligned.apk
+          else
+            echo "No signing secret - keeping debug signature"
+          fi
+      - name: Publish GitHub Release (in-app updater source)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python3 -c "import json;print(json.load(open('android/src-tauri/tauri.conf.json'))['version'])")
+          TAG="v$VERSION"
+          NOTES=$(printf '## New
+- Docktron agent browser: open, read, click and fill forms with approval cards and STOP
+- De-branded: Docktron only, no donation prompts
+- In-app updates from this release
+- Essentials: onboarding, backup/restore, crash capture, status dashboard
+')
+          gh release create "$TAG" out/Docktron-debug.apk --title "Docktron $VERSION" --notes "$NOTES" || gh release upload "$TAG" out/Docktron-debug.apk --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: Docktron-debug-apk

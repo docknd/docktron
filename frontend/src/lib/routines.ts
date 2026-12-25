@@ -8,7 +8,7 @@ import { parseCommand, runCommand } from './commands';
 
 export type Routine = { say: string; steps: string[] };
 
-const ROUTINES = 'ultron.phone.routines';
+const ROUTINES = 'docktron.phone.routines';
 const MOST = 30;
 const load = (): Routine[] => {
   try {
@@ -20,9 +20,9 @@ const load = (): Routine[] => {
 };
 const save = (items: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(items));
 
-/** What was said without "hey Ultron, please", as typed. */
+/** What was said without "hey Docktron, please", as typed. */
 const clean = (s: string) =>
-  s.trim().replace(/’/g, "'").replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:(?:please|can you|could you)\s+)*/i, '').replace(/(?:[\s,]+(?:please|ultron))?[\s.!?]+$|[\s,]+(?:please|ultron)$/i, '');
+  s.trim().replace(/’/g, "'").replace(/^(?:(?:hey|ok|okay)\s+)?(?:docktron[\s,.!]+)?(?:(?:please|can you|could you)\s+)*/i, '').replace(/(?:[\s,]+(?:please|docktron))?[\s.!?]+$|[\s,]+(?:please|docktron)$/i, '');
 /** Two ways to say or write the same phrase give the same key. */
 const key = (s: string) => clean(s).toLowerCase().replace(/\bi am\b/g, "i'm").replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
@@ -35,7 +35,7 @@ const MOMENTS: [RegExp, string][] = [
   [/^(?:go to (?:bed|sleep)|am going to (?:bed|sleep))$/i, 'good night'],
   [/^(?:wake up|get up)$/i, 'good morning'],
 ];
-// These put another app in front of Ultron, and Android lets nothing in the background open a second one.
+// These put another app in front of Docktron, and Android lets nothing in the background open a second one.
 const LEAVES = /^(?:open|settings|playthis|call)$/;
 
 /**
@@ -92,7 +92,7 @@ function define(text: string): { say: string; steps: string[] } | { bad: string 
 const list = (steps: string[]) => (steps.length < 2 ? steps.join() : `${steps.slice(0, -1).join(', ')} and ${steps[steps.length - 1]}`);
 const leaves = (step: string) => LEAVES.test(parseCommand(step)?.action ?? '');
 
-/** Makes, runs, lists and deletes routines. What Ultron says, or null when the sentence is something else. */
+/** Makes, runs, lists and deletes routines. What Docktron says, or null when the sentence is something else. */
 export async function routineCommand(said: string, still = () => true): Promise<string | null> {
   const text = clean(said), items = load();
   const same = (phrase: string) => items.find((r) => key(r.say) === key(phrase));

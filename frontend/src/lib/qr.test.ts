@@ -33,11 +33,11 @@ describe('phone link code', () => {
 
   it.each([
     'https://my-pc.tail1234.ts.net',
-    `ultron-link:evil.example.com#${KEY}`,
-    `ultron-link:evil.com/x.ts.net#${KEY}`,
-    `ultron-link:user@pc.ts.net#${KEY}`,
-    `ultron-link:pc.ts.net.evil.com#${KEY}`,
-    'ultron-link:pc.tail1.ts.net#short',
+    `docktron-link:evil.example.com#${KEY}`,
+    `docktron-link:evil.com/x.ts.net#${KEY}`,
+    `docktron-link:user@pc.ts.net#${KEY}`,
+    `docktron-link:pc.ts.net.evil.com#${KEY}`,
+    'docktron-link:pc.tail1.ts.net#short',
   ])('refuses %s', (t) => expect(readLinkCode(t)).toBeNull());
 
   it('refuses text that does not fit', () => expect(() => qr('x'.repeat(QR_MAX + 1))).toThrow());

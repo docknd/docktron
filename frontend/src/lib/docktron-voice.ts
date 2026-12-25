@@ -32,7 +32,7 @@ export function setVoiceSettings(patch: Partial<VoiceSettings>): VoiceSettings {
 export async function speak(text: string): Promise<void> {
   const s = getVoiceSettings();
   try {
-    await invoke("plugin:ultronvoice|speak", { text, lang: s.lang, male: s.male, rate: s.rate });
+    await invoke("plugin:docktronvoice|speak", { text, lang: s.lang, male: s.male, rate: s.rate });
     return;
   } catch { /* fall through to Web Speech */ }
   await new Promise<void>((resolve) => {
@@ -44,7 +44,7 @@ export async function speak(text: string): Promise<void> {
   });
 }
 export async function stopSpeaking(): Promise<void> {
-  await invoke("plugin:ultronvoice|stop").catch(() => undefined);
+  await invoke("plugin:docktronvoice|stop").catch(() => undefined);
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
@@ -52,7 +52,7 @@ export async function stopSpeaking(): Promise<void> {
 export async function listenOnce(): Promise<string> {
   const s = getVoiceSettings();
   try {
-    const r = await invoke<{ text?: string; said?: string } | string>("plugin:ultronvoice|listen", { lang: s.lang });
+    const r = await invoke<{ text?: string; said?: string } | string>("plugin:docktronvoice|listen", { lang: s.lang });
     if (typeof r === "string") return r;
     return r.text ?? r.said ?? "";
   } catch { /* fall through */ }

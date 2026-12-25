@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import android.app.Activity
 import android.app.SearchManager
@@ -48,7 +48,7 @@ class LookupArgs {
 
 /**
  * The instant commands (frontend/src/lib/commands.ts), with what every app may do: no permission is
- * asked for. Media keys and volume are adapted from Vikas Kashyap's Ultron phone app (Player.kt).
+ * asked for. Media keys and volume are adapted from Vikas Kashyap's Docktron phone app (Player.kt).
  */
 @TauriPlugin
 class CommandPlugin(private val activity: Activity) : Plugin(activity) {
@@ -67,7 +67,7 @@ class CommandPlugin(private val activity: Activity) : Plugin(activity) {
         Handler(Looper.getMainLooper()).postDelayed({ answer(if (audio.isMusicActive == sound) said else if (sound) "Nothing started playing. Open your music app first." else "It's still playing. Please pause it in its app.") }, 1500)
     }
 
-    /** A search page or news feed for frontend/src/lib/skills.ts. Only these two addresses, and no redirects: a web page can't send Ultron anywhere. */
+    /** A search page or news feed for frontend/src/lib/skills.ts. Only these two addresses, and no redirects: a web page can't send Docktron anywhere. */
     @Command
     fun lookup(invoke: Invoke) {
         val a = invoke.parseArgs(LookupArgs::class.java)
@@ -99,7 +99,7 @@ class CommandPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** What Ultron says, or null when this phone can't: the sentence then goes to the AI. */
+    /** What Docktron says, or null when this phone can't: the sentence then goes to the AI. */
     private fun act(a: CommandArgs): String? = when (a.action) {
         "open" -> open(a.text)
         "settings" -> PAGES[a.text]?.let { go(Intent(it)); "Opening settings." }

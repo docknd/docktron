@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import android.content.Context
 import java.io.File
@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * One thing you showed Ultron. cmd: open (an app), click, type, press (back or enter).
+ * One thing you showed Docktron. cmd: open (an app), click, type, press (back or enter).
  * label = the control's words, code = the name its app gives it. title = the first line of a row ("Battery", then "98%").
  * on = how a switch stood afterwards. near = the number its row goes by, when the button doesn't say it ("9:00 AM" for "Expand alarm").
  */
@@ -15,7 +15,7 @@ data class Act(val cmd: String, val pkg: String, val label: String = "", val cod
 /** A control on the screen now, as Lessons.find compares it. */
 class Spot(val pkg: String, val label: String, val code: String, val editable: Boolean, val title: String = "", val near: String = "")
 
-/** Tasks you taught Ultron: plain functions with no Android in them, so LessonsTest checks them on any PC. */
+/** Tasks you taught Docktron: plain functions with no Android in them, so LessonsTest checks them on any PC. */
 object Lessons {
     const val STEPS = 60
 

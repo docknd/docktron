@@ -22,25 +22,25 @@ it('compares versions as numbers', () => {
 });
 
 it('takes the newest Android version, whatever the order', () => {
-  const list = [release('android-v1.0.5-test', 'U-1.0.5-arm64.apk'), release('v9.0.0', 'U-9-arm64.apk'), release('android-v1.0.10', 'U-1.0.10-arm64.apk'), release('android-v1.0.3-test', 'U-arm64.apk')];
+  const list = [release('v1.0.5-test', 'U-1.0.5-arm64.apk'), release('desktop-9.0.0', 'U-9-arm64.apk'), release('v1.0.10', 'U-1.0.10-arm64.apk'), release('v1.0.3-test', 'U-arm64.apk')];
   expect(pick(list, phone)).toMatchObject({ version: '1.0.10', mb: 38 });
 });
 
 it('offers nothing older, unfinished, for another chip or without a fingerprint', () => {
-  expect(pick([release('android-v1.0.4-test', 'U-arm64.apk')], phone)).toBeNull();
-  expect(pick([{ ...release('android-v1.0.5', 'U-arm64.apk'), draft: true }], phone)).toBeNull();
-  expect(pick([release('android-v1.0.5', 'U-x86_64.apk')], phone)).toBeNull();
-  expect(pick([release('android-v1.0.5')], phone)).toBeNull();
-  expect(pick([{ tag_name: 'android-v1.0.5', assets: [file('U-arm64.apk', null)] }], phone)).toBeNull();
+  expect(pick([release('v1.0.4-test', 'U-arm64.apk')], phone)).toBeNull();
+  expect(pick([{ ...release('v1.0.5', 'U-arm64.apk'), draft: true }], phone)).toBeNull();
+  expect(pick([release('v1.0.5', 'U-x86_64.apk')], phone)).toBeNull();
+  expect(pick([release('v1.0.5')], phone)).toBeNull();
+  expect(pick([{ tag_name: 'v1.0.5', assets: [file('U-arm64.apk', null)] }], phone)).toBeNull();
   expect(pick([], phone)).toBeNull();
 });
 
 it('an unusable newest version does not hide a good one', () => {
-  expect(pick([release('android-v1.0.6', 'U-x86_64.apk'), release('android-v1.0.5', 'U-arm64.apk')], phone)?.version).toBe('1.0.5');
+  expect(pick([release('v1.0.6', 'U-x86_64.apk'), release('v1.0.5', 'U-arm64.apk')], phone)?.version).toBe('1.0.5');
 });
 
 it('prefers the phone’s own chip', () => {
-  const both = [release('android-v1.0.5', 'U-arm64.apk', 'U-x86_64.apk')];
+  const both = [release('v1.0.5', 'U-arm64.apk', 'U-x86_64.apk')];
   expect(pick(both, { version: '1.0.4', abis: ['x86_64', 'arm64-v8a'] })?.url).toContain('x86_64');
   expect(pick(both, phone)?.url).toContain('arm64');
 });
@@ -55,7 +55,7 @@ it('reads what is new as short plain text', () => {
 it('looks by itself every six hours, and asks again a day after "Later"', () => {
   const hour = 3600_000, now = Date.now();
   expect(checkIsDue()).toBe(true);
-  store.set('ultron.update.checked', String(now));
+  store.set('docktron.update.checked', String(now));
   expect(checkIsDue(now + 5 * hour)).toBe(false);
   expect(checkIsDue(now + 7 * hour)).toBe(true);
   expect(checkIsDue(now - 900 * hour)).toBe(true); // the clock was wrong before
@@ -63,7 +63,7 @@ it('looks by itself every six hours, and asks again a day after "Later"', () => 
   expect(mayAsk('1.0.5', now + 23 * hour)).toBe(false);
   expect(mayAsk('1.0.5', now + 25 * hour)).toBe(true);
   expect(mayAsk('1.0.6', now + hour)).toBe(true);
-  store.set('ultron.update.later', '{broken');
+  store.set('docktron.update.later', '{broken');
   expect(mayAsk('1.0.5')).toBe(true);
 });
 
@@ -71,11 +71,11 @@ it('a failed look is not remembered as done', async () => {
   vi.stubGlobal('fetch', async () => ({ ok: false, status: 403 }));
   await expect(findUpdate({ ...phone, ready: '' })).rejects.toThrow('403');
   expect(checkIsDue()).toBe(true);
-  vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => [release('android-v1.0.5', 'U-arm64.apk')] }));
+  vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => [release('v1.0.5', 'U-arm64.apk')] }));
   expect((await findUpdate({ ...phone, ready: '' }))?.version).toBe('1.0.5');
   expect(checkIsDue()).toBe(false);
   expect(lastFound(phone)?.version).toBe('1.0.5'); // after a restart too
   expect(lastFound({ version: '1.0.5-test' })).toBeNull(); // installed
-  store.set('ultron.update.found', '{broken');
+  store.set('docktron.update.found', '{broken');
   expect(lastFound(phone)).toBeNull();
 });

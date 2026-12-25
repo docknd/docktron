@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -46,8 +46,8 @@ class PilotRoute(val url: String, val key: String, val body: JSONObject)
 
 /**
  * Pilot on the phone: reads the screen as a numbered list, asks the AI for the next steps, does them.
- * Android starts this only after you switch Ultron on under Settings > Accessibility, and it does
- * nothing until the app hands it a request. Risky taps wait for your Yes on Ultron's own bar.
+ * Android starts this only after you switch Docktron on under Settings > Accessibility, and it does
+ * nothing until the app hands it a request. Risky taps wait for your Yes on Docktron's own bar.
  * Stop: the STOP button, or Volume Down twice.
  *
  * Reading the windows and falling back from a click to a tap follow OpenPhoneUse
@@ -82,7 +82,7 @@ class PilotService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (BuildConfig.DEBUG) android.util.Log.d("UltronPilot", "KEY ${event.keyCode} ${event.action} running=$running")
+        if (BuildConfig.DEBUG) android.util.Log.d("DocktronPilot", "KEY ${event.keyCode} ${event.action} running=$running")
         if (running && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.repeatCount == 0) {
             if (event.eventTime - volumeAt < 700) halt("You pressed Volume Down twice, so I stopped.")
             volumeAt = event.eventTime
@@ -125,8 +125,8 @@ class PilotService : AccessibilityService() {
     // ------------------------------------------------------- teach and repeat
     @Volatile private var learning = false
     private val taught = LinkedBlockingQueue<String>() // Done or Cancel, from the bar
-    // All of teaching runs here: asking a busy app something can take 5 seconds, and Android closes Ultron if its main thread waits that long.
-    private val hand by lazy { Handler(HandlerThread("ultron-hand").apply { start() }.looper) }
+    // All of teaching runs here: asking a busy app something can take 5 seconds, and Android closes Docktron if its main thread waits that long.
+    private val hand by lazy { Handler(HandlerThread("docktron-hand").apply { start() }.looper) }
     private val steps = ArrayList<Act>() // on hand only, like the rest below
     private var launcher = ""
     private var atHome = true
@@ -134,7 +134,7 @@ class PilotService : AccessibilityService() {
     private var iconAt = 0L
     private var launchedAt = 0L
     private var openedAt = 0L // the app is ready for you to go on. While it opens: never
-    private val eyes by lazy { Handler(HandlerThread("ultron-eyes").apply { start() }.looper) }
+    private val eyes by lazy { Handler(HandlerThread("docktron-eyes").apply { start() }.looper) }
     @Volatile private var seen: Screen? = null // the screen just before a tap: afterwards "Play" already reads "Pause"
     @Volatile private var seenAt = 0L
     private var scrolledAt = 0L
@@ -142,15 +142,15 @@ class PilotService : AccessibilityService() {
     private var fingerAt = 0L // your last touch on the app, until the app reports what it was
     private var pageAt = 0L // when a page last opened
     private var stillAt = 0L // a new page reports a scroll that moved nothing
-    private val known = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>() // the windows Ultron has looked at in this lesson
+    private val known = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>() // the windows Docktron has looked at in this lesson
     @Volatile private var openedPage = 0L // when any app last opened a page
-    @Volatile private var myFinger = 0L // when Ultron last pressed something itself
+    @Volatile private var myFinger = 0L // when Docktron last pressed something itself
     @Volatile private var window = 0 // the one it looked at last
     private var windowThen = 0 // and the one you touched
     private var knownThen = emptySet<Int>()
     private var missed = false // a touch nobody reported: the next Back takes it back
     @Volatile private var glass: View? = null // main thread: over the whole screen, while you point at something
-    private var pointed: Item? = null // Ultron's own tap: the app reports that one, a moment later
+    private var pointed: Item? = null // Docktron's own tap: the app reports that one, a moment later
     private var pointedAt = 0L
 
     /** Watches you do [name] once. The steps (none if it didn't work out), and what to tell you. */
@@ -197,7 +197,7 @@ class PilotService : AccessibilityService() {
         return emptyList<Act>() to said
     }
 
-    /** Taps and typing are only reported to Ultron while you teach it. */
+    /** Taps and typing are only reported to Docktron while you teach it. */
     private fun listen(on: Boolean) {
         learning = on
         if (!on) { unglass(); hand.removeCallbacks(unseen); hand.removeCallbacks(ready); hand.removeCallbacks(closer) }
@@ -205,7 +205,7 @@ class PilotService : AccessibilityService() {
         serviceInfo = serviceInfo.apply { eventTypes = if (on) eventTypes or more else eventTypes and more.inv() }
     }
 
-    /** Back to Ultron, which says how it went. */
+    /** Back to Docktron, which says how it went. */
     private fun home() {
         try { startActivity(packageManager.getLaunchIntentForPackage(packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
     }
@@ -302,7 +302,7 @@ class PilotService : AccessibilityService() {
 
     /**
      * Newer screens (Jetpack Compose) don't tell Android about a tap. So you point: a sheet of glass takes
-     * your touch, and Ultron notes what lies under it and taps it for you.
+     * your touch, and Docktron notes what lies under it and taps it for you.
      */
     private fun point(ask: String = "Now touch what I should tap.") {
         if (glass != null) return
@@ -396,7 +396,7 @@ class PilotService : AccessibilityService() {
         try { seen = readOnce(); seenAt = at } catch (why: Stopped) { halt(why.message!!) } catch (_: Exception) {}
     }
 
-    /** Back and Enter are here because Android doesn't tell Ultron about the gesture or the keyboard's own key. */
+    /** Back and Enter are here because Android doesn't tell Docktron about the gesture or the keyboard's own key. */
     private fun teachBar(text: String): Unit = show(text, listOf("Tap", "Back", "Enter", "Cancel", "Done")) { b ->
         if (b == "Cancel" || b == "Done") taught.offer(b) else hand.post { when (b) {
             "Tap" -> point()
@@ -407,7 +407,7 @@ class PilotService : AccessibilityService() {
         } }
     }
 
-    /** Going back after a tap Ultron missed undoes that tap: neither is a step. */
+    /** Going back after a tap Docktron missed undoes that tap: neither is a step. */
     private fun back() {
         if (!missed) return note(Act("press", front(), text = "back"))
         missed = false
@@ -422,7 +422,7 @@ class PilotService : AccessibilityService() {
         if (!learning || atHome || at < openedAt || glass != null || windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }) return
         fingerAt = at
         windowThen = window
-        knownThen = known.toSet() // by the time this counts, Ultron may have looked at the new page too
+        knownThen = known.toSet() // by the time this counts, Docktron may have looked at the new page too
         hand.removeCallbacks(unseen)
         hand.postDelayed(unseen, 1_500)
     }
@@ -548,11 +548,11 @@ class PilotService : AccessibilityService() {
             // Android hides some private screens (passwords, payments) from apps like this one.
             if (screen.items.isEmpty() && screen.pkg != packageName) // read() already looked three times
                 // Nothing at all from the start: an app update can leave Android's switch on but dead.
-                return if (did.isEmpty() && screen.pkg.isEmpty()) "Android isn't showing me your screen. In its Accessibility settings, switch Ultron Pilot off and on again."
+                return if (did.isEmpty() && screen.pkg.isEmpty()) "Android isn't showing me your screen. In its Accessibility settings, switch Docktron Pilot off and on again."
                 else "I can't see this screen, Android keeps it private. Please do this part yourself."
             show("Thinking", listOf("STOP"))
             val reply = ask(routes, "Request: $request\n\nDone so far:\n${did.takeLast(12).joinToString("\n").ifEmpty { "(nothing yet)" }}\n\nScreen now:\n${screen.text}")
-            if (BuildConfig.DEBUG) android.util.Log.d("UltronPilot", "SCREEN\n${screen.text}\nREPLY\n$reply") // never in a release: screens hold personal text
+            if (BuildConfig.DEBUG) android.util.Log.d("DocktronPilot", "SCREEN\n${screen.text}\nREPLY\n$reply") // never in a release: screens hold personal text
             var acted = false
             for (line in PilotRules.commands(reply)) {
                 val step = PilotRules.parse(line) ?: continue
@@ -616,7 +616,7 @@ class PilotService : AccessibilityService() {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION && !w.isActive) continue // status and navigation bars
             guard(pkg)
             if (front.isEmpty() || w.isActive) front = pkg
-            if (pkg == packageName) { out.append("(Ultron itself is in front: open the app you need)\n"); continue }
+            if (pkg == packageName) { out.append("(Docktron itself is in front: open the app you need)\n"); continue }
             out.append("App: ${appName(pkg)}\n")
             walk(root, pkg, items, out, seen)
         }
@@ -922,7 +922,7 @@ class PilotService : AccessibilityService() {
         return said ?: throw Stopped(PilotRules.silent(refused))
     }
 
-    /** Your yes, on Ultron's own bar. No answer in 30 seconds means no. */
+    /** Your yes, on Docktron's own bar. No answer in 30 seconds means no. */
     private fun yes(question: String): Boolean {
         show(question, listOf("No", "Yes"))
         val ok = answers.poll(30, TimeUnit.SECONDS) == true
@@ -933,7 +933,7 @@ class PilotService : AccessibilityService() {
     // -------------------------------------------------------------- the bar
     @SuppressLint("SetTextI18n")
     private fun show(text: String, buttons: List<String>?, tapped: (String) -> Unit = { if (it == "STOP") halt("You pressed STOP, so I stopped.") else answers.offer(it == "Yes") }) { main.post {
-        if (BuildConfig.DEBUG) android.util.Log.d("UltronPilot", "BAR $text")
+        if (BuildConfig.DEBUG) android.util.Log.d("DocktronPilot", "BAR $text")
         val d = resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val manager = getSystemService(WindowManager::class.java)
@@ -955,7 +955,7 @@ class PilotService : AccessibilityService() {
         box.orientation = if (many) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         val row = if (many) LinearLayout(this) else box
         box.addView(TextView(this).apply {
-            this.text = "Ultron: $text"
+            this.text = "Docktron: $text"
             setTextColor(Color.WHITE)
             textSize = 14f
             maxLines = 4

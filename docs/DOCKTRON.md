@@ -1,6 +1,6 @@
 # Docktron
 
-Docktron is Ahmad's phone-first assistant, forked from OpenUltron (Apache-2.0;
+Docktron is Ahmad's phone-first assistant, forked from Docktron (Apache-2.0;
 see LICENSE/NOTICE and android/CREDITS.md for OpenPhoneUse MIT credit).
 Built in GitHub Actions inside this repository — see
 `.github/workflows/docktron-android.yml` (Actions tab → Docktron Android APK →

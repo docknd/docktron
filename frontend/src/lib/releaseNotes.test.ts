@@ -15,7 +15,7 @@ it('has notes for the version being built, newest first', () => {
 });
 
 it('shows what is new once after an update', () => {
-  store.set('ultron.setup', '1');
+  store.set('docktron.setup', '1');
   expect(unseenNotes('1.0.6-test')?.version).toBe('1.0.6');
   expect(unseenNotes('1.0.6')?.version).toBe('1.0.6'); // not closed yet
   notesSeen('1.0.6-test');
@@ -26,7 +26,7 @@ it('shows what is new once after an update', () => {
 it('stays quiet on a first install, without a version, or without notes', () => {
   expect(unseenNotes('')).toBeNull();
   expect(unseenNotes('1.0.6')).toBeNull();
-  store.set('ultron.settings', '{}');
+  store.set('docktron.settings', '{}');
   expect(unseenNotes('1.0.6')).toBeNull(); // the first install counts as seen
   expect(unseenNotes('9.9.9')).toBeNull();
 });

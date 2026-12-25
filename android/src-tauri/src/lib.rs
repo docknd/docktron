@@ -1,4 +1,4 @@
-//! Open Ultron for Android. The HUD (frontend/) does the work; this shell adds
+//! Open Docktron for Android. The HUD (frontend/) does the work; this shell adds
 //! the phone's own speech recognizer and voice (VoicePlugin.kt), since Android's
 //! WebView has no Web Speech API.
 
@@ -6,7 +6,7 @@ use tauri::plugin::{Builder, TauriPlugin};
 use tauri::Runtime;
 
 fn voice<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("ultronvoice")
+    Builder::new("docktronvoice")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.docknd.docktron", "VoicePlugin")?;
@@ -17,7 +17,7 @@ fn voice<R: Runtime>() -> TauriPlugin<R> {
 
 /// The phone's own brain: Gemma on the phone, and AI services a web page can't call.
 fn brain<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("ultronbrain")
+    Builder::new("docktronbrain")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.docknd.docktron", "BrainPlugin")?;
@@ -28,7 +28,7 @@ fn brain<R: Runtime>() -> TauriPlugin<R> {
 
 /// Pilot: does things in other apps for you, once Android's Accessibility switch is on.
 fn pilot<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("ultronpilot")
+    Builder::new("docktronpilot")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.docknd.docktron", "PilotPlugin")?;
@@ -39,7 +39,7 @@ fn pilot<R: Runtime>() -> TauriPlugin<R> {
 
 /// Instant commands that need no AI: open an app, alarms, timers, music, volume, flashlight.
 fn command<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("ultroncommand")
+    Builder::new("docktroncommand")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.docknd.docktron", "CommandPlugin")?;
@@ -48,9 +48,9 @@ fn command<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// Ultron's own updates: download a new version from this project's releases, open Android's installer.
+/// Docktron's own updates: download a new version from this project's releases, open Android's installer.
 fn update<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("ultronupdate")
+    Builder::new("docktronupdate")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.docknd.docktron", "UpdatePlugin")?;
@@ -104,5 +104,5 @@ pub fn run() {
         .plugin(notify())
         .plugin(browser())
         .run(tauri::generate_context!())
-        .expect("error while running Ultron");
+        .expect("error while running Docktron");
 }

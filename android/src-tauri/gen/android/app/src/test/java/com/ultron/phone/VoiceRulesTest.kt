@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.docknd.docktron
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
