@@ -19,7 +19,7 @@ beforeEach(() => localStorage.clear());
 describe("docktron voice settings", () => {
   it("wake phrase defaults to assistant name, opt-in off", () => {
     const v = getVoiceSettings();
-    expect(v.wakeEnabled).toBe(false);
+    expect(v.wakeEnabled).toBe(true); // on by default (first-launch consent gates it)
     expect(v.wakePhrase).toContain("Hey");
     expect(setVoiceSettings({ lang: "ur-PK" }).lang).toBe("ur-PK");
     expect(v.lang).toBe("en-GB"); // standard UK English by default, never en-IN
