@@ -9,6 +9,7 @@ import {
   COMMAND_CATALOG, deleteLearnedPhrase, deleteNote, learnPhrase,
   listLearnedPhrases, listNotes, searchNotes,
 } from "../../lib/docktron-offline";
+import { AboutMePanel } from "./AboutMePanel";
 
 const CRASH_KEY = "docktron.lastError";
 export function installCrashCapture() {
@@ -95,6 +96,8 @@ export function EssentialsPanel() {
         </ol>
         <Note>To remove it: long-press the widget and drag it to Remove. If Docktron isn't in the widget list, open Docktron once, then check again — some launchers only list widgets after the app has run. Exact wording varies a little by phone maker.</Note>
       </Section>
+
+      <AboutMePanel />
 
       <Section title="⚡ Offline commands & learned phrases" hint="Instant commands run on this phone with no brain, key or network — even in Offline mode. Calling, sending, sharing and deleting always ask first.">
         {COMMAND_CATALOG.map((c) => (

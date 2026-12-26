@@ -8,6 +8,7 @@ import { audit, getMode, isBlockedApp, scrubSecrets } from "./docktron-safety";
 import { appendMemory } from "./docktron-identity";
 import { addFact, deleteFact, listFacts, searchFacts } from "./docktron-memory";
 import { cachedWeather, fetchWeatherText, memoryCommand } from "./skills";
+import { guestMode, loadVoiceId, voicePolicy } from "./docktron-profile";
 
 export interface OfflineOption { label: string; command: string }
 export interface OfflineRoute {
@@ -568,6 +569,16 @@ export async function executeOfflineCommand(
 ): Promise<OfflineResult | null> {
   const text = clean(raw);
   if (!text) return null;
+  // Guest mode: public info only; personal/business actions refused.
+  if (guestMode()) {
+    const policy = voicePolicy(text, {
+      enrolled: !!loadVoiceId(), score: null, threshold: loadVoiceId()?.threshold ?? 0.75, guest: true,
+    });
+    if (!policy.allowed) {
+      audit("local", "offline:guest-refused", false);
+      return { handled: true, reply: `Sorry — ${policy.reason}` };
+    }
+  }
   const lower = text.toLowerCase().replace(/[.!?]+$/, "");
 
   // 1. A pending approval / clarification / awaiting answer comes first.

@@ -19,7 +19,7 @@ export interface VoiceSettings {
 }
 const KEY = "docktron.voice";
 const DEFAULTS: VoiceSettings = {
-  lang: "en-GB", rate: 1, male: true, voiceName: "", wakeEnabled: true, // on by default; first-launch consent gates mic + model download wakePhrase: "", handsFree: false,
+  lang: "en-GB", rate: 1, male: true, voiceName: "", wakeEnabled: true, wakePhrase: "", handsFree: false,
   wakeEngine: "kws", wakeSensitivity: 0.5, wakeAutoOffMinutes: 0,
   wakeGreeting: true, wakeAutoListen: true, userName: "",
 };

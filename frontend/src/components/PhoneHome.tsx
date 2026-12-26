@@ -50,6 +50,7 @@ import { DocktronCore } from "./DocktronCore";
 import { useLayoutMode } from "../lib/docktron-layout";
 import { useCoreTheme } from "../lib/docktron-theme";
 import { RECOMMENDED_MODEL, WAKE_MODEL_MB, firstLaunchDone, markFirstLaunch } from "../lib/docktron-defaults";
+import { loadProfile } from "../lib/docktron-profile";
 import { micStatus, micTest, openMicSettings, type MicStatus } from "../lib/docktron-voice";
 
 /** Android's back button closes the top layer before leaving the app. */
@@ -399,7 +400,7 @@ export function PhoneHome(p: {
               <div className="dh-hud-centre">
                 {coreButton(340)}
                 <p className="dh-core-hint">{coreHint}</p>
-                <h1 className="dh-greeting">{greeting}{lastReply ? "" : ", Ahmad"}</h1>
+                <h1 className="dh-greeting">{greeting}{lastReply ? "" : `, ${loadProfile().name || "Ahmad"}`}</h1>
                 <p className="dh-reply-line" aria-live="polite">
                   {p.heard ? `“${p.heard}”` : lastReply || `I'm here. How can I help?`}
                 </p>
@@ -809,6 +810,9 @@ function SelfTest(p: {
       { group: "Chat & brain", name: "Instant commands & local replies (no brain)", verdict: yes, detail: "Alarms, timers, torch, volume, remember, time, help — offline, no key.", open: () => go("chat") },
       { group: "Chat & brain", name: "HUD home: tap the core (phone) / BIG LAYER (wide)", verdict: yes, detail: "Narrow: one animated core, tap to talk, reply line, glass composer, dock icons, swipe up for features, chat as a drawer. Wide (600+): core + greeting left, live browser centre, approval/brief/wake/models cards right, composer bottom. Switches live on rotation or folding.", open: () => go("chat") },
       { group: "v0.7 — offline commands", name: "Microphone & speech recognition (error-10 fix)", verdict: mic ? yes : part, detail: mic ? `One microphone owner at a time (${mic.ownerStatus}); wake ${mic.wakeState} via ${mic.wakeEngine} pauses while you talk; permission ${mic.permission}; offline speech ${mic.offlineReady ? "ready" : "needs the small model download in Voice & models"}. Use the Mic test at the top of this screen.` : "Mic status needs the Android app. The fix: single owner, wake pauses for push-to-talk, backoff, plain-English errors, offline speech fallback.", open: () => go("essentials", "voice") },
+      { group: "v0.7 — profile & Voice ID", name: "About Me interview + profile memory", verdict: yes, detail: "Essentials, Setup & updates: guided interview (name, business, services, rates, hours, preferences, voice style), editable/deletable, used in briefs/drafts/greeting. Encrypted password backup file you control; no cloud.", open: () => go("essentials", "essentials") },
+      { group: "v0.7 — profile & Voice ID", name: "PIN lock for Business/Profile", verdict: part, detail: "Optional PIN masks profile/business details until unlocked (hash only stored). Biometric unlock is a later polish; approval gates unchanged.", open: () => go("essentials", "essentials") },
+      { group: "v0.7 — profile & Voice ID", name: "Voice ID owner lock + guest mode", verdict: part, detail: "Enrol three phrases in Essentials, Setup & updates; on-device voice-print template, adjustable threshold, Test my voice score, guest mode refuses personal/business actions for other voices. Convenience lock, not bank-grade; downloadable speaker-ID model is a later upgrade.", open: () => go("essentials", "essentials") },
       ...COMMAND_CATALOG.map((c) => ({
         group: c.group, name: `${c.label} — tap to try: “${c.example}”`,
         verdict: (c.verdict === "yes" ? yes : part) as SelfTestVerdict,
