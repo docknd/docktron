@@ -6,7 +6,7 @@ import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 type Msg = { role: 'user'|'docktron'; text: string };
 type Tel = Record<string, unknown>;
 const native = () => typeof window !== 'undefined' && !!(window as unknown as {__TAURI_INTERNALS__?:unknown}).__TAURI_INTERNALS__;
@@ -41,6 +41,7 @@ export default function Hud(){
   const [ripple,setRipple]=useState(0);
   const [pilotMode,setPilotMode]=useState(store.get('pilotMode','act'));
   const [pilotSpeed,setPilotSpeed]=useState(store.get('pilotSpeed','normal'));
+  const [micBlocked,setMicBlocked]=useState(false);
   const rmsRef=useRef(0);
   const busyRef=useRef(false);
   const stopRef=useRef(false);
@@ -51,6 +52,13 @@ export default function Hud(){
   useEffect(()=>{ const f=()=>setLayout(layoutFor(innerWidth,innerHeight));
     addEventListener('resize',f); return ()=>removeEventListener('resize',f); },[]);
   useEffect(()=>{ const id=setInterval(()=>setNow(Date.now()),500); return ()=>clearInterval(id); },[]);
+  useEffect(()=>{ const recheck=()=>{ if(document.visibilityState!=='visible'||!native())return;
+      void inv<{result:string}>('plugin:docktronvoice|permissionState').then(r=>{
+        if(r.result==='GRANTED'){ setMicBlocked(false);
+          setCaption(c=>c.includes('Microphone')?'Microphone allowed — tap the core and talk.':c);
+          setState(s=>s==='error'?'idle':s); } }).catch(()=>undefined); };
+    document.addEventListener('visibilitychange',recheck); addEventListener('focus',recheck);
+    return ()=>{document.removeEventListener('visibilitychange',recheck);removeEventListener('focus',recheck);}; },[]);
   useEffect(()=>{ if(!native()) return;
     const id=setInterval(()=>{ void inv<{action:string;text?:string}>('plugin:docktronextra|wakePending')
       .then(r=>{ if(r.action==='wake'||r.action==='assist'){ setState('wake');
@@ -178,15 +186,18 @@ export default function Hud(){
     busyRef.current=true; stopRef.current=false; setPartial('');
     setState('thinking'); setCaption('Opening the microphone…'); // NOT listening yet: Kotlin confirms real frames
     try{
-      const perm=await inv<{result:string}>('plugin:docktronvoice|requestMic').catch(()=>({result:'DENIED'}));
+      let perm:{result:string};
+      try{ perm=await inv<{result:string}>('plugin:docktronvoice|requestMic'); }
+      catch(e){ busyRef.current=false; setState('error');
+        setCaption('Microphone bridge error: '+String(e).replace(/^Error:\s*/,'')+' — please update Docktron.'); return; }
       if(perm.result!=='GRANTED'){
-        setState('error');
+        setState('error'); setMicBlocked(perm.result==='OPEN_SETTINGS');
         setCaption(perm.result==='OPEN_SETTINGS'
-          ? 'Microphone is blocked. Tap Settings, then Permissions, Microphone, Allow.'
-          : 'Microphone permission denied — tap the core to try again.');
-        if(perm.result==='OPEN_SETTINGS'){ try{await inv('plugin:docktronvoice|openMicSettings');}catch{/*ignore*/} }
+          ? 'Microphone is blocked for Docktron. Tap Open Settings, then Permissions, Microphone, Allow — then come back.'
+          : 'Microphone not allowed yet. Tap the core and choose Allow on Android\'s prompt.');
         busyRef.current=false; return;
       }
+      setMicBlocked(false);
       const ch=new Channel<{type:string;rms?:number;db?:number;text?:string;vad?:boolean}>();
       ch.onmessage=(m)=>{
         if(m.type==='state'&&m.text==='listening'){ setState('listening'); setCaption('Listening…'); }
@@ -258,7 +269,9 @@ export default function Hud(){
       {thumb&&<img className="thumb" src={thumb} alt="Your photo" />}
       <div className="state-label">{state.toUpperCase()}</div>
       <p className="caption">{partial||caption}</p>
-      {timerEnd>now&&<div className="timer-pill">⏱ {fmtClock((timerEnd-now)/1000)}</div>}
+{micBlocked&&<div className="row"><button className="btn primary" onClick={()=>void inv('plugin:docktronvoice|openMicSettings').catch(()=>undefined)}>Open Settings</button>
+        <button className="btn" onClick={()=>void listen()}>Try again</button></div>}
+      {timerEnd>now&&<div className="timer-pill">{fmtClock((timerEnd-now)/1000)}</div>}
       {dl&&<div className="dl-pill">{dl}</div>}
       {spec&&<div className="dl-pill">{CUES.onIt} {spec}</div>}
       {approval&&<div className="approval" role="alertdialog" aria-label="Approval needed">
@@ -277,7 +290,7 @@ export default function Hud(){
         if(y0-e.changedTouches[0].clientY>90&&sheet==='none') setSheet('transcript'); }}>
       <header className="topbar">
         <span className="brand">Docktron</span>
-        <button className="icon-btn" aria-label="Settings" onClick={()=>setSheet(sheet==='settings'?'none':'settings')}>⚙</button>
+        <button className="icon-btn" aria-label="Settings" onClick={()=>setSheet(sheet==='settings'?'none':'settings')}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.14-1.4l2-1.55-2-3.46-2.36.95a7 7 0 0 0-2.42-1.4L13.7 2.6h-3.4l-.38 2.54a7 7 0 0 0-2.42 1.4l-2.36-.95-2 3.46 2 1.55a7 7 0 0 0 0 2.8l-2 1.55 2 3.46 2.36-.95a7 7 0 0 0 2.42 1.4l.38 2.54h3.4l.38-2.54a7 7 0 0 0 2.42-1.4l2.36.95 2-3.46-2-1.55c.09-.45.14-.92.14-1.4Z"/></svg></button>
       </header>
 
       {browserOn?(
@@ -301,14 +314,14 @@ export default function Hud(){
       ):corePane}
 
       <nav className="dock">
-        <label className="icon-btn" aria-label="Camera">📷
+        <label className="icon-btn" aria-label="Camera"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
           <input type="file" accept="image/*" capture="environment" hidden
             onChange={(e)=>{const f=e.target.files?.[0]; if(f)onPhoto(f); e.target.value='';}} />
         </label>
-        <button className="pill" onClick={()=>setSheet('transcript')}>⌨ Type</button>
+        <button className="pill" onClick={()=>setSheet('transcript')}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg> Type</button>
         <button className="icon-btn" aria-label="Pilot" title="Pilot"
-          onClick={()=>setCaption('Pilot: say “Pilot, open Settings and turn on Wi-Fi” — it asks before anything risky, and STOP halts it. Banking apps are refused.')}>◎</button>
-        <button className="icon-btn danger" aria-label="Stop" onClick={()=>void stopAll()}>■</button>
+          onClick={()=>setCaption('Pilot: say “Pilot, open Settings and turn on Wi-Fi” — it asks before anything risky, and STOP halts it. Banking apps are refused.')}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+        <button className="icon-btn danger" aria-label="Stop" onClick={()=>void stopAll()}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></svg></button>
       </nav>
 
       {sheet==='transcript'&&<section className="sheet">
@@ -433,7 +446,7 @@ function Onboard({onDone,say,listenOnce,setDl}:{onDone:()=>void;say:(t:string)=>
       <button className="btn" onClick={onDone}>Skip</button></>}
     {step===1&&<><p>1 of 3 — What should I call you?</p>
       <input className="key" value={name} onChange={(e)=>setName(e.target.value)} placeholder="Your name" />
-      <div className="row"><button className="btn" onClick={()=>void listenOnce()}>🎙 Say it</button>
+      <div className="row"><button className="btn" onClick={()=>void listenOnce()}>Say it</button>
       <button className="btn primary" onClick={()=>{void say('How should I sound: friendly, brief, or formal?');setStep(2);}}>Next</button></div></>}
     {step===2&&<><p>2 of 3 — Tone?</p>
       <div className="row">{['friendly','brief','formal'].map(t=>
