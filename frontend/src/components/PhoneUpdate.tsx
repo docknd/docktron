@@ -106,9 +106,12 @@ export function UpdateSheet({ s }: { s: UpdateState }) {
         <p className="ph-fine">You have {s.mine.split('-')[0]}. The download is {s.update.mb} MB.</p>
         {s.update.news.length > 0 && <ul>{s.update.news.map((n) => <li key={n}>{n}</li>)}</ul>}
         {step === 'failed' ? (
-          <p className="up-error" role="alert">{s.error}</p>
+          <>
+            <p className="up-error" role="alert">{s.error}</p>
+            <button className="up-later" onClick={() => void navigator.clipboard?.writeText(s.error)}>Copy error</button>
+          </>
         ) : (
-          <p className="ph-fine">{step === 'ready' ? 'Downloaded. Android asks you to confirm.' : 'Your settings, keys and memory stay. The first time, Android asks you to allow installs from Docktron.'}</p>
+          <p className="ph-fine">{step === 'ready' ? 'Downloaded. Android asks you to confirm.' : loading ? 'Keep Docktron open while it downloads. If it stops, Try again resumes where it left off.' : 'Your settings, keys and memory stay. The first time, Android asks you to allow installs from Docktron.'}</p>
         )}
         <div className="up-do">
           <button className="ph-start" disabled={loading} onClick={() => void s.go()}>

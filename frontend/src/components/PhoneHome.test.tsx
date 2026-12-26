@@ -30,12 +30,12 @@ const html = () => renderToStaticMarkup(
   />,
 ).replace(/<style>.*?<\/style>/gs, "");
 
-it("opens on a clean chat home with everything visible", () => {
+it("opens on the HUD core home with everything one tap away", () => {
   const home = html();
   for (const text of [
-    "Docktron", "Self-test", "Hi, I",
-    "Plan my day", "Set a timer for 10 minutes",
-    "Message Docktron", "Chat", "Browser", "Business", "Essentials", "Settings",
+    "DOCKTRON", "Tap the core to talk", "I&#x27;m here. How can I help?",
+    "Chat", "Features", "Pilot", "Self-test",
+    "Ask Docktron", "Browser", "Business", "Essentials", "Settings",
     "No brain yet", "Fix",
   ]) expect(home).toContain(text);
   // The v0.3.1 home problems stay gone.

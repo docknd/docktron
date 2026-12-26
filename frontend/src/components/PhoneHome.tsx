@@ -45,7 +45,10 @@ import { assistantStatus, getVoiceSettings, listNativeVoices, wakeStatus } from 
 import { pilotState } from "../lib/pilot";
 import { phoneApp } from "../lib/update";
 import { NOTES } from "../lib/releaseNotes";
-import { parseOfflineRoute, pendingChips } from "../lib/docktron-offline";
+import { COMMAND_CATALOG, parseOfflineRoute, pendingChips } from "../lib/docktron-offline";
+import { DocktronCore } from "./DocktronCore";
+import { useLayoutMode } from "../lib/docktron-layout";
+import { micStatus, micTest, openMicSettings } from "../lib/docktron-voice";
 
 /** Android's back button closes the top layer before leaving the app. */
 export function useBack(open: boolean, closeTop: () => void) {
@@ -123,6 +126,22 @@ export function PhoneHome(p: {
     return () => window.removeEventListener(BROWSER_RESULT_EVENT, onResult);
   }, []);
   const [fileNote, setFileNote] = useState("");
+  const mode = useLayoutMode();
+  const [chatOpen, setChatOpen] = useState(false);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
+  const [wakeLabel, setWakeLabel] = useState("");
+  const [offlineChips, setOfflineChips] = useState(() => pendingChips());
+  const touchY = useRef<number | null>(null);
+  useEffect(() => {
+    const refresh = () => setOfflineChips(pendingChips());
+    window.addEventListener("docktron-offline-pending", refresh);
+    return () => window.removeEventListener("docktron-offline-pending", refresh);
+  }, [p.log]);
+  useEffect(() => {
+    if (mode !== "wide") return;
+    void wakeStatus().then((w) => setWakeLabel(w ? `${w.state}${w.modelReady ? " · model ready" : " · model not downloaded"}` : "unavailable"))
+      .catch(() => setWakeLabel("unavailable here"));
+  }, [mode, p.tab]);
   const [shownLines, setShownLines] = useState(60);
   const gemma = useGemma();
   const status = brainStatus(p.link, gemma, p.linked, ggufModels);
@@ -221,6 +240,92 @@ export function PhoneHome(p: {
   };
 
   const busy = p.phase === "thinking" || p.phase === "speaking";
+  const allLines = [...p.log, ...browserLines];
+  const lastReply = [...allLines].reverse().find((l) => l.role === "docktron")?.text ?? "";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const coreHint = p.phase === "listening" ? "Listening… tap the core to stop"
+    : p.phase === "thinking" ? "Thinking…"
+    : p.phase === "speaking" ? "Speaking… tap the core to stop"
+    : "Tap the core to talk";
+  const thread = (
+    <div className="dh-thread" ref={threadRef} aria-live="polite">
+      {allLines.length === 0 ? (
+        <div className="dh-empty">
+          <h1>Hi, I'm {name}.</h1>
+          <p>Tap the core and talk, type below, show me something with the camera, or swipe up for everything Docktron does.</p>
+        </div>
+      ) : (
+        <>
+          {allLines.length > shownLines && (
+            <button type="button" className="dh-pill" style={{ alignSelf: "center" }}
+              onClick={() => setShownLines((n) => n + 120)}>
+              Show earlier messages ({allLines.length - shownLines} more)
+            </button>
+          )}
+          {allLines.slice(-shownLines).map((l, i) => (
+            <ChatLine key={`${l.meta ?? ""}-${i}-${l.text.slice(0, 24)}`} line={l} name={name} onFix={openBrain} />
+          ))}
+        </>
+      )}
+      {p.heard && <p className="dh-heard">“{p.heard}”</p>}
+    </div>
+  );
+  const chips = (
+    <div className="dh-chips" aria-label="Suggestions">
+      {offlineChips.map((c) => (
+        <button key={`pending-${c.command}`} type="button" className="dh-chip-pending" onClick={() => askOrBrowse(c.command)}>{c.label}</button>
+      ))}
+      {CHIPS.map((c) => <button key={c} type="button" onClick={() => askOrBrowse(c)}>{c}</button>)}
+      <button type="button" onClick={() => askOrBrowse("Search for today's top news")}>Search the web</button>
+      <button type="button" onClick={() => openSection("voice")}>Wake word &amp; models</button>
+      <button type="button" onClick={() => p.onTab("browser")}>Browse for me</button>
+      <button type="button" onClick={() => p.onTab("business")}>Business &amp; approvals</button>
+    </div>
+  );
+  const composer = (
+    <>
+      {attachment && (
+        <div className="dh-attach">
+          <Paperclip size={15} aria-hidden /> {attachment.name}
+          <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment"><X size={15} /></button>
+        </div>
+      )}
+      {fileNote && <p className="dh-note" role="status">{fileNote}</p>}
+      <form className="dh-composer" onSubmit={submit}>
+        <button type="button" className="dh-icon" onClick={() => fileRef.current?.click()} aria-label="Add a photo or document" title="Add a photo or document">
+          <Paperclip size={20} aria-hidden />
+        </button>
+        <input
+          ref={fileRef} type="file" hidden
+          accept="image/*,.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pickFile(f); }}
+        />
+        <button type="button" className={`dh-icon ${p.vision ? "on" : ""}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? "Close the camera" : "Ask about what you see"} title="Ask about what you see">
+          <Camera size={20} aria-hidden />
+        </button>
+        <label className="sr-only" htmlFor="dh-input">Ask {name}</label>
+        <textarea
+          id="dh-input" rows={1} value={p.draft} onChange={(e) => p.onDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(e); } }}
+          placeholder={`Ask ${name}`} autoComplete="off" enterKeyHint="send"
+        />
+        {p.draft.trim() || attachment ? (
+          <button type="submit" className="dh-send" aria-label="Send"><ArrowUp size={22} aria-hidden /></button>
+        ) : (
+          <button type="button" className="dh-send" onClick={p.onCore} aria-label={busy ? "Stop" : p.phase === "listening" ? "Stop listening" : "Talk"}>
+            {busy ? <Square size={17} fill="currentColor" aria-hidden /> : <Mic size={22} aria-hidden />}
+          </button>
+        )}
+      </form>
+    </>
+  );
+  const coreButton = (size: number) => (
+    <button type="button" className={`dh-core dh-core-${p.phase}`} onClick={p.onCore}
+      aria-label={busy ? "Stop" : p.phase === "listening" ? "Stop listening" : "Tap the core to talk"}>
+      <DocktronCore phase={p.phase} size={size} />
+    </button>
+  );
   const phaseLabel = { idle: status.label, listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…" }[p.phase];
 
   return (
@@ -239,98 +344,91 @@ export function PhoneHome(p: {
           name={name} link={p.link} gemma={gemma} linked={p.linked} ggufModels={ggufModels}
           onBack={() => setView("main")} onBrain={openBrain}
           go={(tab, sec) => { if (sec) setSection(sec); p.onTab(tab); setView("main"); }}
+          onAsk={(text) => { p.onTab("chat"); setView("main"); askOrBrowse(text); }}
         />
       ) : (
         <main className="dh-main">
-          {p.tab === "chat" && (
-            <section className="dh-chat" aria-label="Chat">
-              <header className="dh-head">
-                <div className="dh-avatar" aria-hidden>{name.slice(0, 1).toUpperCase()}</div>
-                <div className="dh-id">
-                  <b>{name}</b>
-                  <span><i className={status.ready ? "on" : ""} aria-hidden />{phaseLabel}</span>
-                </div>
-                <button type="button" className="dh-pill" onClick={() => setView("selftest")}>
-                  <Check size={16} aria-hidden /> Self-test
-                </button>
-                <button
-                  type="button" className={`dh-icon ${p.pilot ? "on" : ""}`} onClick={p.onPilot}
-                  aria-pressed={p.pilot} aria-label={p.pilot ? "Switch Pilot off" : "Pilot: use my phone for me"}
-                  title="Pilot: use my phone for me"
-                ><Crosshair size={21} aria-hidden /></button>
+          {p.tab === "chat" && mode === "phone" && (
+            <section className="dh-hud" aria-label="Docktron home"
+              onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
+              onTouchEnd={(e) => {
+                const y = e.changedTouches[0]?.clientY;
+                if (touchY.current !== null && y !== undefined && touchY.current - y > 70) setFeaturesOpen(true);
+                touchY.current = null;
+              }}>
+              <header className="dh-hud-top">
+                <span className="dh-wordmark"><i aria-hidden />{name.toUpperCase()}</span>
+                <span className="dh-ready"><i className={status.ready ? "on" : ""} aria-hidden />{p.phase === "idle" ? (status.ready ? "Ready" : status.label) : phaseLabel}</span>
               </header>
-
               {!status.ready && (
                 <div className="dh-banner" role="status">
                   <div><b>{status.label}.</b> {status.detail}</div>
                   <button type="button" className="dh-fix" onClick={openBrain}>Fix</button>
                 </div>
               )}
-
-              <div className="dh-thread" ref={threadRef} aria-live="polite">
-                {p.log.length === 0 && browserLines.length === 0 ? (
-                  <div className="dh-empty">
-                    <h1>Hi, I'm {name}.</h1>
-                    <p>Ask me anything, talk to me, show me something with the camera, or add a photo or document. Everything Docktron does is in the bar below — nothing is hidden.</p>
-                  </div>
-                ) : (
-                  <>
-                    {p.log.length + browserLines.length > shownLines && (
-                      <button type="button" className="dh-pill" style={{ alignSelf: "center" }}
-                        onClick={() => setShownLines((n) => n + 120)}>
-                        Show earlier messages ({p.log.length + browserLines.length - shownLines} more)
-                      </button>
-                    )}
-                    {[...p.log, ...browserLines].slice(-shownLines).map((l, i) => (
-                      <ChatLine key={`${l.meta ?? ""}-${i}-${l.text.slice(0, 24)}`} line={l} name={name} onFix={openBrain} />
+              <div className="dh-hud-centre">
+                {coreButton(300)}
+                <p className="dh-core-hint">{coreHint}</p>
+                <p className="dh-reply-line" aria-live="polite">
+                  {p.heard ? `“${p.heard}”` : lastReply || `I'm here. How can I help?`}
+                </p>
+                {offlineChips.length > 0 && (
+                  <div className="dh-chips dh-chips-centre" aria-label="Confirm">
+                    {offlineChips.map((c) => (
+                      <button key={`hud-${c.command}`} type="button" className="dh-chip-pending" onClick={() => askOrBrowse(c.command)}>{c.label}</button>
                     ))}
-                  </>
+                  </div>
                 )}
-                {p.heard && <p className="dh-heard">“{p.heard}”</p>}
               </div>
-
-              <div className="dh-chips" aria-label="Suggestions">
-                {CHIPS.map((c) => <button key={c} type="button" onClick={() => askOrBrowse(c)}>{c}</button>)}
-                <button type="button" onClick={() => askOrBrowse("Search for today's top news")}>Search the web</button>
-                <button type="button" onClick={() => openSection("voice")}>Wake word &amp; models</button>
-                <button type="button" onClick={() => p.onTab("browser")}>Browse for me</button>
-                <button type="button" onClick={() => p.onTab("business")}>Business &amp; approvals</button>
+              <div className="dh-hud-actions">
+                <button type="button" onClick={() => setChatOpen(true)}><MessageSquareText size={19} aria-hidden /> Chat</button>
+                <button type="button" onClick={() => setFeaturesOpen(true)}><Sparkles size={19} aria-hidden /> Features</button>
+                <button type="button" className={p.pilot ? "on" : ""} onClick={p.onPilot} aria-pressed={p.pilot}><Crosshair size={19} aria-hidden /> Pilot</button>
+                <button type="button" onClick={() => setView("selftest")}><Check size={19} aria-hidden /> Self-test</button>
               </div>
+              {composer}
+            </section>
+          )}
 
-              {attachment && (
-                <div className="dh-attach">
-                  <Paperclip size={15} aria-hidden /> {attachment.name}
-                  <button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment"><X size={15} /></button>
+          {p.tab === "chat" && mode === "wide" && (
+            <section className="dh-big" aria-label="Docktron BIG LAYER">
+              <div className="dh-big-left">
+                <span className="dh-wordmark"><i aria-hidden />{name.toUpperCase()} <em>BIG LAYER</em></span>
+                {coreButton(250)}
+                <h1>{greeting},<br /><span>Ahmad</span></h1>
+                <p className="dh-big-sub">{coreHint}. {status.label}.</p>
+                <p className="dh-reply-line" aria-live="polite">{p.heard ? `“${p.heard}”` : lastReply || "I'm here. How can I help?"}</p>
+                <div className="dh-hud-actions">
+                  <button type="button" onClick={() => setChatOpen(true)}><MessageSquareText size={18} aria-hidden /> Chat</button>
+                  <button type="button" className={p.pilot ? "on" : ""} onClick={p.onPilot} aria-pressed={p.pilot}><Crosshair size={18} aria-hidden /> Pilot</button>
+                  <button type="button" onClick={() => setView("selftest")}><Check size={18} aria-hidden /> Self-test</button>
                 </div>
-              )}
-              {fileNote && <p className="dh-note" role="status">{fileNote}</p>}
-
-              <form className="dh-composer" onSubmit={submit}>
-                <button type="button" className="dh-icon" onClick={() => fileRef.current?.click()} aria-label="Add a photo or document" title="Add a photo or document">
-                  <Paperclip size={21} aria-hidden />
+              </div>
+              <div className="dh-big-centre" aria-label="Live browser">
+                <div className="dh-big-centre-head"><Globe size={17} aria-hidden /> Live browser <span>watch · take over · give back</span></div>
+                <div className="dh-big-browser"><Suspense fallback={<PanelFallback />}><Phase2Panel /></Suspense></div>
+              </div>
+              <aside className="dh-big-right" aria-label="Status cards">
+                <button type="button" className="dh-hud-card" onClick={() => p.onTab("business")}>
+                  <b>Approval Queue</b><span>{pendingApprovals().length} waiting — nothing sends without you</span>
                 </button>
-                <input
-                  ref={fileRef} type="file" hidden
-                  accept="image/*,.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
-                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pickFile(f); }}
-                />
-                <button type="button" className={`dh-icon ${p.vision ? "on" : ""}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? "Close the camera" : "Ask about what you see"} title="Ask about what you see">
-                  <Camera size={21} aria-hidden />
+                <button type="button" className="dh-hud-card" onClick={() => p.onTab("business")}>
+                  <b>Daily brief</b><span>{loadBiz().bookings.filter((b) => b.status === "booked").length} bookings · {loadBiz().leads.length} leads · {loadBiz().invoices.filter((i) => i.status !== "paid").length} unpaid invoices</span>
                 </button>
-                <label className="sr-only" htmlFor="dh-input">Message {name}</label>
-                <textarea
-                  id="dh-input" rows={1} value={p.draft} onChange={(e) => p.onDraft(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(e); } }}
-                  placeholder={`Message ${name}`} autoComplete="off" enterKeyHint="send"
-                />
-                {p.draft.trim() || attachment ? (
-                  <button type="submit" className="dh-send" aria-label="Send"><ArrowUp size={22} aria-hidden /></button>
-                ) : (
-                  <button type="button" className="dh-send" onClick={p.onCore} aria-label={busy ? "Stop" : p.phase === "listening" ? "Stop listening" : "Talk"}>
-                    {busy ? <Square size={17} fill="currentColor" aria-hidden /> : <Mic size={22} aria-hidden />}
-                  </button>
-                )}
-              </form>
+                <button type="button" className="dh-hud-card" onClick={() => openSection("voice")}>
+                  <b>Wake word</b><span>“Hey {name}” — {wakeLabel || "checking…"}</span>
+                </button>
+                <button type="button" className="dh-hud-card" onClick={() => openSection("voice")}>
+                  <b>Models</b><span>{ggufModels.length ? ggufModels.join(", ") : "No on-device model yet"} · Gemma {gemma?.state ?? "…"}</span>
+                </button>
+                <button type="button" className="dh-hud-card" onClick={openBrain}>
+                  <b>Brain</b><span>{status.label} — {status.detail}</span>
+                </button>
+                <button type="button" className="dh-hud-card" onClick={() => p.onTab("essentials")}>
+                  <b>Essentials</b><span>Presence, connectors, voice, life admin, setup &amp; updates</span>
+                </button>
+              </aside>
+              <div className="dh-big-composer">{composer}</div>
             </section>
           )}
 
@@ -357,6 +455,9 @@ export function PhoneHome(p: {
               <div className="dh-cards">
                 <button type="button" className="dh-card hero" onClick={() => setView("selftest")}>
                   <b>✓ Self-test</b><span>Every feature: yes, no or partial — tap a row to open it.</span>
+                </button>
+                <button type="button" className="dh-card hero" onClick={() => setSection("essentials")}>
+                  <b>⚡ Offline commands</b><span>Call, text drafts, alarms, torch, notes, clipboard, weather cache, remember — no brain or network. Learned phrases live in Setup &amp; updates.</span>
                 </button>
                 <button type="button" className="dh-card hero" onClick={() => p.onTab("business")}>
                   <b>💼 Business</b><span>Approval Queue, daily brief, leads, invoices, scheduling, reviews and admin — nothing sends without your approval.</span>
@@ -406,6 +507,44 @@ export function PhoneHome(p: {
           </button>
         ))}
       </nav>
+
+      {chatOpen && (
+        <div className="dh-scrim" onClick={() => setChatOpen(false)}>
+          <section className="dh-sheet dh-chat-sheet" role="dialog" aria-label="Chat" onClick={(e) => e.stopPropagation()}>
+            <header><h2>Chat</h2>
+              <button type="button" className="dh-icon" onClick={() => setChatOpen(false)} aria-label="Close chat"><X size={21} /></button>
+            </header>
+            {thread}
+            {chips}
+          </section>
+        </div>
+      )}
+
+      {featuresOpen && (
+        <div className="dh-scrim" onClick={() => setFeaturesOpen(false)}>
+          <section className="dh-sheet" role="dialog" aria-label="Features" onClick={(e) => e.stopPropagation()}>
+            <header><h2>Everything Docktron does</h2>
+              <button type="button" className="dh-icon" onClick={() => setFeaturesOpen(false)} aria-label="Close features"><X size={21} /></button>
+            </header>
+            <div className="dh-feature-grid">
+              {([
+                ["Browser", "Live page, take over / give back, memory & routines", () => p.onTab("browser")],
+                ["Business", "Approvals, brief, leads, invoices, scheduling", () => p.onTab("business")],
+                ["Essentials", "Presence, connectors, voice & models, life admin", () => p.onTab("essentials")],
+                ["Brain setup", status.label, openBrain],
+                ["Self-test", "Every feature: yes, partial or no — tap to open", () => setView("selftest")],
+                ["Pilot", "Uses your phone for you, with approvals", p.onPilot],
+                ["Settings", "Name, voice, updates, about and help", () => p.onTab("settings")],
+                ["Chat", "Full conversation thread", () => setChatOpen(true)],
+              ] as [string, string, () => void][]).map(([title, blurb, go]) => (
+                <button key={title} type="button" className="dh-hud-card" onClick={() => { setFeaturesOpen(false); go(); }}>
+                  <b>{title}</b><span>{blurb}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
 
       {p.pilotCard && (
         <div className="dh-scrim" onClick={() => p.onPilotCard("close")}>
@@ -555,8 +694,25 @@ type Item = { group: string; name: string; verdict: SelfTestVerdict; detail: str
 function SelfTest(p: {
   name: string; link: PhoneLink; gemma: GemmaState | null; linked: boolean; ggufModels: string[];
   onBack: () => void; onBrain: () => void; go: (tab: HomeTab, section?: Section) => void;
+  onAsk: (text: string) => void;
 }) {
   const [items, setItems] = useState<Item[] | null>(null);
+  const [mic, setMic] = useState<{ ownerStatus: string; wakeState: string; wakeEngine: string; permission: string; offlineReady: boolean } | null>(null);
+  const [micResult, setMicResult] = useState("");
+  const [micBusy, setMicBusy] = useState(false);
+  useEffect(() => { void micStatus().then(setMic).catch(() => setMic(null)); }, []);
+  const runMicTest = async () => {
+    setMicBusy(true); setMicResult("Listening — say something…");
+    try {
+      const heard = await micTest();
+      setMicResult(heard ? `✓ Heard: “${heard}”` : "Heard nothing that time — tap Mic test and speak straight away.");
+    } catch (e) {
+      setMicResult(e instanceof Error ? e.message : String(e));
+    } finally {
+      setMicBusy(false);
+      void micStatus().then(setMic).catch(() => undefined);
+    }
+  };
   const [running, setRunning] = useState(false);
 
   const run = async () => {
@@ -593,7 +749,13 @@ function SelfTest(p: {
       // Core (v0.4.0 Phase 1)
       { group: "Chat & brain", name: "Brain (answers chat)", verdict: status.ready ? yes : p.ggufModels.length ? part : no, detail: status.detail, open: p.onBrain },
       { group: "Chat & brain", name: "Instant commands & local replies (no brain)", verdict: yes, detail: "Alarms, timers, torch, volume, remember, time, help — offline, no key.", open: () => go("chat") },
-      { group: "Chat & brain", name: "Chat home + bottom bar", verdict: yes, detail: "Chat · Browser · Business · Essentials · Settings, always visible, phone and tablet.", open: () => go("chat") },
+      { group: "Chat & brain", name: "HUD home: tap the core (phone) / BIG LAYER (wide)", verdict: yes, detail: "Narrow: one animated core, tap to talk, reply line, glass composer, dock icons, swipe up for features, chat as a drawer. Wide (600+): core + greeting left, live browser centre, approval/brief/wake/models cards right, composer bottom. Switches live on rotation or folding.", open: () => go("chat") },
+      { group: "v0.7 — offline commands", name: "Microphone & speech recognition (error-10 fix)", verdict: mic ? yes : part, detail: mic ? `One microphone owner at a time (${mic.ownerStatus}); wake ${mic.wakeState} via ${mic.wakeEngine} pauses while you talk; permission ${mic.permission}; offline speech ${mic.offlineReady ? "ready" : "needs the small model download in Voice & models"}. Use the Mic test at the top of this screen.` : "Mic status needs the Android app. The fix: single owner, wake pauses for push-to-talk, backoff, plain-English errors, offline speech fallback.", open: () => go("essentials", "voice") },
+      ...COMMAND_CATALOG.map((c) => ({
+        group: c.group, name: `${c.name} — tap to try: “${c.example}”`,
+        verdict: (c.verdict === "yes" ? yes : part) as SelfTestVerdict,
+        detail: c.detail, open: () => p.onAsk(c.example),
+      })),
       // v0.1
       { group: "v0.1 — core", name: "Safety modes, audit log, approvals", verdict: yes, detail: `Mode: ${getMode()}. Send/buy/post/delete always ask first; banking and password apps refused.`, open: () => go("essentials", "presence") },
       { group: "v0.1 — core", name: "Bubble mini-chat", verdict: bubble ? (/(on|allowed|ready|showing|running)/i.test(bubbleState) ? yes : part) : no, detail: bubble ? `Overlay state: ${bubbleState}. Show/hide it in Presence & safety.` : "Bubble plugin did not answer on this device.", open: () => go("essentials", "presence") },
@@ -674,6 +836,20 @@ function SelfTest(p: {
         <div className="dh-id"><b>Self-test</b><span>Every feature, checked on this phone</span></div>
         <button type="button" className="dh-pill" disabled={running} onClick={() => void run()}>{running ? "Running…" : "Run again"}</button>
       </header>
+      <section className="dh-group" aria-label="Microphone test">
+        <h2>Microphone test</h2>
+        <p className="dh-sub">
+          {mic ? `Owner: ${mic.ownerStatus}. Wake: ${mic.wakeState} (${mic.wakeEngine}). Permission: ${mic.permission}. Offline speech: ${mic.offlineReady ? "ready" : "model not downloaded yet"}.`
+            : "Checking microphone owner… (needs the Android app)"}
+        </p>
+        <div className="dh-row">
+          <button type="button" className="dh-primary" disabled={micBusy} onClick={() => void runMicTest()}>
+            {micBusy ? "Listening…" : "🎙 Mic test"}
+          </button>
+          <button type="button" className="dh-pill big" onClick={() => void openMicSettings()}>Open mic settings</button>
+        </div>
+        {micResult && <p className="dh-test-result" role="status">{micResult}</p>}
+      </section>
       <p className="dh-sub">
         {items ? `${counts.yes} yes · ${counts.partial} partial · ${counts.no} no. ` : "Running checks… "}
         Partial usually means one permission or download is still needed — tap the row to open that feature and finish it.
@@ -797,4 +973,65 @@ const CSS = `
   .dh-bar button{flex-direction:row;justify-content:center;gap:8px;font-size:14px;padding:14px 4px}
 }
 @media (prefers-reduced-motion:reduce){.dh *{animation:none!important;transition:none!important}}
+
+/* ---- v0.7 HUD: near-black glass, teal/mint/violet glow ---- */
+.dh{background:radial-gradient(120% 70% at 50% -10%,rgba(20,184,166,.20),transparent 55%),radial-gradient(90% 60% at 85% 110%,rgba(124,92,255,.20),transparent 55%),linear-gradient(180deg,#02070a,#031014 55%,#02070a);color:#e8fff6}
+.dh-main{max-width:none}
+.dh-page,.dh-wizard{max-width:920px}
+.dh-page{--color-bg:#04141a;--color-bg-secondary:#06202a;--color-bg-tertiary:#0a2c38;--color-surface:rgba(13,42,52,.72);--color-border:rgba(94,234,212,.20);--color-input-bg:rgba(2,12,16,.85);--color-input-border:rgba(94,234,212,.28)}
+.dh-card,.dh-check,.dh-hud-card{background:linear-gradient(150deg,rgba(20,60,70,.55),rgba(10,24,40,.55));border:1px solid rgba(94,234,212,.22);border-radius:20px;backdrop-filter:blur(14px);box-shadow:0 12px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(190,255,235,.08)}
+.dh-card{border-top:1px solid rgba(94,234,212,.22)}
+.dh-sheet{background:linear-gradient(170deg,rgba(8,34,44,.97),rgba(4,16,26,.97));border-top:1px solid rgba(94,234,212,.35);box-shadow:0 -18px 60px rgba(0,0,0,.6)}
+.dh-bar{background:rgba(2,10,14,.82);border-top:1px solid rgba(94,234,212,.18);backdrop-filter:blur(16px);max-width:none}
+.dh-composer{background:rgba(4,20,26,.72);border:1px solid rgba(94,234,212,.30);backdrop-filter:blur(16px);box-shadow:0 14px 40px rgba(0,0,0,.45),0 0 24px rgba(46,230,168,.08)}
+.dh-send{background:linear-gradient(135deg,#5eead4,#2ee6a8);box-shadow:0 0 18px rgba(46,230,168,.45)}
+.dh-settings .jv-drawer.ps{background:transparent!important}
+.dh-settings .ps-head{background:rgba(2,10,14,.85)}
+.dh-hud{flex:1;min-height:0;display:flex;flex-direction:column;padding:max(env(safe-area-inset-top),16px) 18px 12px;max-width:560px;width:100%;margin:0 auto}
+.dh-hud-top{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 8px}
+.dh-wordmark{display:inline-flex;align-items:center;gap:10px;font-weight:300;letter-spacing:.42em;font-size:15px;color:#d9fff2}
+.dh-wordmark i{width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(94,234,212,.8);border-top-color:transparent;position:relative}
+.dh-wordmark i::after{content:"";position:absolute;left:-2px;bottom:1px;width:6px;height:6px;border-radius:50%;background:#2ee6a8;box-shadow:0 0 10px #2ee6a8}
+.dh-wordmark em{font-style:normal;letter-spacing:.18em;font-size:11px;color:#a78bfa;border:1px solid rgba(167,139,250,.5);border-radius:999px;padding:4px 10px}
+.dh-ready{display:inline-flex;align-items:center;gap:8px;color:#c9e8dd;font-size:14px}
+.dh-ready i{width:9px;height:9px;border-radius:50%;border:1.5px solid #7fa89c}
+.dh-ready i.on{background:#4ade80;border-color:#4ade80;box-shadow:0 0 12px rgba(74,222,128,.9)}
+.dh-hud-centre{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+.dh-core{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;-webkit-tap-highlight-color:transparent}
+.dh-core:focus-visible{outline:2px solid #2ee6a8;outline-offset:6px}
+.dh-core-canvas{display:block;max-width:78vw;height:auto}
+.dh-core-hint{margin:2px 0 0;font-size:17px;color:#e8fff6}
+.dh-reply-line{margin:0;max-width:42ch;color:#8fd8c8;font-size:15px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dh-chips-centre{justify-content:center;flex-wrap:wrap;overflow:visible;padding-top:10px}
+.dh-chip-pending{border-color:rgba(46,230,168,.7)!important;background:rgba(46,230,168,.16)!important;font-weight:650}
+.dh-hud-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px 0 12px}
+.dh-hud-actions button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(94,234,212,.28);background:rgba(10,36,46,.55);color:#e8fff6;font:600 14px inherit;cursor:pointer;backdrop-filter:blur(12px)}
+.dh-hud-actions button.on{background:#2ee6a8;color:#04241c}
+.dh-chat-sheet{height:88dvh}
+.dh-chat-sheet .dh-thread{flex:1}
+.dh-feature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.dh-hud-card{display:flex;flex-direction:column;gap:5px;padding:16px;color:#e8fff6;text-align:left;font:inherit;cursor:pointer;width:100%}
+.dh-hud-card b{font-size:16px}
+.dh-hud-card span{font-size:13px;line-height:1.45;color:#a9cbc0}
+.dh-big{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:max(env(safe-area-inset-top),16px) 16px 12px}
+.dh-big-left{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:8px 6px;overflow-y:auto}
+.dh-big-left .dh-core{align-self:center}
+.dh-big-left h1{margin:4px 0 0;font-size:40px;font-weight:300;letter-spacing:-.02em;line-height:1.12}
+.dh-big-left h1 span{background:linear-gradient(90deg,#5eead4,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:650}
+.dh-big-sub{margin:0;color:#a9cbc0;line-height:1.5}
+.dh-big-centre{display:flex;flex-direction:column;min-height:0;border:1px solid rgba(94,234,212,.25);border-radius:22px;background:rgba(4,18,26,.6);backdrop-filter:blur(14px);overflow:hidden}
+.dh-big-centre-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(94,234,212,.18);font-weight:650}
+.dh-big-centre-head span{color:#8fd8c8;font-weight:400;font-size:13px}
+.dh-big-browser{flex:1;min-height:0;overflow-y:auto;padding:0 14px 16px;--color-bg:#04141a;--color-bg-secondary:#06202a;--color-bg-tertiary:#0a2c38;--color-surface:rgba(13,42,52,.72);--color-border:rgba(94,234,212,.20);--color-text:#e8fff6;--color-text-secondary:#a9cbc0;--color-accent:#2ee6a8;--color-accent-secondary:#a78bfa;--color-accent-subtle:rgba(46,230,168,.1);--color-input-bg:rgba(2,12,16,.85);--color-input-border:rgba(94,234,212,.28)}
+.dh-big-right{display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding-right:2px}
+.dh-big-composer{grid-column:1/-1;max-width:900px;width:100%;margin:0 auto}
+@media (max-width:599px){
+  .dh-bar button{font-size:0;gap:0;padding:10px 4px}
+  .dh-bar button svg{width:24px;height:24px}
+}
+@media (min-width:600px) and (max-width:1023px){
+  .dh-big{grid-template-columns:240px minmax(0,1fr) 260px}
+  .dh-big-left h1{font-size:30px}
+}
 `;
+
