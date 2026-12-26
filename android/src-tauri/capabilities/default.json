@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "The Docktron HUD: core APIs and the phone own plugins",
   "windows": ["main"],
-  "permissions": ["core:default", "docktronvoice:default", "docktronbrain:default", "docktronpilot:default", "docktroncommand:default", "docktronupdate:default", "docktronbubble:default", "docktronnotify:default", "docktronbrowser:default"]
+  "permissions": ["core:default", "docktronvoice:default", "docktronbrain:default", "docktronpilot:default", "docktroncommand:default", "docktronupdate:default", "docktronbubble:default", "docktronnotify:default", "docktronbrowser:default", "docktronextra:default"]
 }
