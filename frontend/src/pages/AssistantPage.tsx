@@ -32,7 +32,7 @@ import { PhoneVision } from '../components/PhoneVision';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type BrainErrorDetail, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { ErrorReportPanel } from '../components/ErrorReportPanel';
-import { getVoiceSettings, wakePending } from '../lib/docktron-voice';
+import { getVoiceSettings, voiceStatus, wakePending, type VoiceStatus } from '../lib/docktron-voice';
 import type { ErrorReportInput } from '../lib/errorReport';
 
 /**
@@ -630,6 +630,8 @@ export function AssistantPage() {
   const bargeRef = useRef<() => void>(() => {}); // stop speaking + listen (set below)
   const [awakeUntil, setAwakeUntil] = useState(0);
   const [heardLive, setHeardLive] = useState('');
+  const [phoneMicRequested, setPhoneMicRequested] = useState(false);
+  const [phoneMicStatus, setPhoneMicStatus] = useState<VoiceStatus | null>(null);
 
   const update = (patch: Partial<Settings>) =>
     setSettings((s) => {
@@ -709,6 +711,32 @@ export function AssistantPage() {
     phaseRef.current = p;
     setPhase(p);
   }, []);
+
+  useEffect(() => {
+    if (!onPhone()) return;
+    if (!phoneMicRequested) {
+      setHeardLive('');
+      setPhoneMicStatus(null);
+      if (phaseRef.current === 'listening') go('idle');
+      return;
+    }
+    let active = true;
+    const sample = async () => {
+      const status = await voiceStatus();
+      if (!active) return;
+      setPhoneMicStatus(status);
+      if (status.owner !== 'push_to_talk') return;
+      setHeardLive(status.partial);
+      if (status.listening) go('listening');
+      else if (phaseRef.current === 'listening') go('idle');
+    };
+    void sample();
+    const timer = window.setInterval(() => void sample(), 250);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [phoneMicRequested, go]);
 
   const say = useCallback((line: Line) => setLog((l) => [...l.slice(-60), line]), []);
 
@@ -914,11 +942,16 @@ export function AssistantPage() {
   const resume = useCallback(() => {
     if (onPhone()) {
       // Android: the phone's recognizer, one sentence at a time, while the mic is on.
-      if (!phoneEarsRef.current) return go('idle');
-      go('listening');
+      if (!phoneEarsRef.current) {
+        setPhoneMicRequested(false);
+        return go('idle');
+      }
+      setPhoneMicRequested(true);
+      go('idle');
       void listenOnce(settingsRef.current.lang).then(
         (said) => {
-          if (!phoneEarsRef.current || phaseRef.current !== 'listening') return;
+          if (!phoneEarsRef.current) return;
+          setPhoneMicRequested(false);
           if (!said) return resumeRef.current();
           // The phone's recognizer gives no audio to check: refused while a yes is pending (#81).
           void checkNoAudio().then((v) => {
@@ -929,6 +962,7 @@ export function AssistantPage() {
         },
         (e) => {
           phoneEarsRef.current = false;
+          setPhoneMicRequested(false);
           go('idle');
           setLog((l) => [...l, { role: 'system', text: `Microphone: ${(e as Error)?.message ?? e}` }]);
         },
@@ -1516,6 +1550,7 @@ export function AssistantPage() {
       resume();
     } else if (onPhone()) {
       phoneEarsRef.current = !phoneEarsRef.current;
+      setPhoneMicRequested(phoneEarsRef.current);
       if (!phoneEarsRef.current) stopNative();
       resume();
     } else if (streamRef.current) stopMic();
@@ -1793,7 +1828,7 @@ export function AssistantPage() {
   const accent = ACCENTS[settings.accent].c;
   const listening = (!!streamRef.current || phoneEarsRef.current) && phase !== 'idle';
   const statusText = {
-    idle: 'Standby',
+    idle: phoneMicRequested ? 'Starting microphone…' : 'Standby',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
         ? 'Listening for “Docktron”'
@@ -2042,7 +2077,11 @@ export function AssistantPage() {
               </button>
             )}
           </div>
-          <p className="jv-live" aria-live="polite">{heardLive && `“${heardLive}”`}</p>
+          <p className="jv-live" aria-live="polite">
+            {heardLive ? `“${heardLive}”` : onPhone() && phoneMicRequested && phoneMicStatus
+              ? `Mic ${phoneMicStatus.owner} · input ${Math.round(phoneMicStatus.rms * 100)}% · last error ${phoneMicStatus.lastError}`
+              : ''}
+          </p>
         </div>
 
         <div className="jv-right">
@@ -2301,7 +2340,6 @@ export function AssistantPage() {
           onKey={addKey}
           onSupport={() => (setShowSettings(false), setSupport(true))}
           updates={updates}
-          onOpenModels={(section) => { setShowSettings(false); navigate(`/docktron?tab=voice&section=${section}`); }}
         />
       )}
       {showSettings && !onPhone() && (

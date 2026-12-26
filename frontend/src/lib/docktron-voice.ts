@@ -96,6 +96,23 @@ export async function listenOnce(): Promise<string> {
   });
 }
 
+export interface VoiceStatus {
+  owner: "none" | "wake" | "push_to_talk" | string;
+  rms: number;
+  partial: string;
+  listening: boolean;
+  lastError: number;
+}
+
+/** Current native microphone ownership and live speech diagnostics. */
+export async function voiceStatus(): Promise<VoiceStatus> {
+  try {
+    return await invoke<VoiceStatus>("plugin:docktronvoice|status");
+  } catch {
+    return { owner: "none", rms: 0, partial: "", listening: false, lastError: 0 };
+  }
+}
+
 // ------------------------------------------------------------- transcripts
 export interface Transcript { id: string; title: string; text: string; createdAt: string }
 const TKEY = "docktron.transcripts";
@@ -123,6 +140,7 @@ export interface WakeStatus {
   /** Native state: "listening" / "stopped" / "model-needed" / "unavailable". */
   state: string;
   engine?: string; level?: number; detections?: number;
+  micOwner?: string; lastSpeechError?: number;
   lastDetectionAt?: number; lastKeyword?: string;
   modelReady?: boolean; modelState?: string; modelDone?: number;
   modelTotal?: number; modelError?: string;

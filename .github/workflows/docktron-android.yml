@@ -38,6 +38,9 @@ jobs:
           npm ci
           npm test
           npm run build:tauri
+      - name: Initialize Android project
+        working-directory: android
+        run: ../frontend/node_modules/.bin/tauri android init --ci --skip-targets-install
       - name: Rename Android package to com.docknd.docktron
         run: |
           cd android/src-tauri/gen/android
@@ -51,6 +54,9 @@ jobs:
           CODE=$((2000 + GITHUB_RUN_NUMBER))
           sed -i "s/versionCode = .*/versionCode = $CODE/" android/src-tauri/gen/android/app/build.gradle.kts
           grep versionCode android/src-tauri/gen/android/app/build.gradle.kts
+      - name: Kotlin unit tests
+        working-directory: android/src-tauri/gen/android
+        run: bash ./gradlew :app:testDebugUnitTest --no-daemon
       - name: Build debug APK (aarch64)
         working-directory: android
         run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
@@ -65,16 +71,16 @@ jobs:
           KS_PW: ${{ secrets.DOCKTRON_KEYSTORE_PASSWORD }}
           KS_ALIAS: ${{ secrets.DOCKTRON_KEY_ALIAS }}
         run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > /tmp/docktron.jks
-            BT=$ANDROID_HOME/build-tools/36.0.0
-            $BT/zipalign -f -p 4 out/Docktron-debug.apk out/aligned.apk
-            $BT/apksigner sign --ks /tmp/docktron.jks --ks-pass "pass:$KS_PW" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KS_PW" --out out/Docktron-debug.apk out/aligned.apk
-            $BT/apksigner verify --print-certs out/Docktron-debug.apk | head -3
-            rm -f /tmp/docktron.jks out/aligned.apk
-          else
-            echo "No signing secret - keeping debug signature"
-          fi
+          test -n "$KS_B64" && test -n "$KS_PW" && test -n "$KS_ALIAS" || {
+            echo "Stable signing secrets are required: DOCKTRON_KEYSTORE_B64, DOCKTRON_KEYSTORE_PASSWORD, and DOCKTRON_KEY_ALIAS."
+            exit 1
+          }
+          echo "$KS_B64" | base64 -d > /tmp/docktron.jks
+          BT=$ANDROID_HOME/build-tools/36.0.0
+          $BT/zipalign -f -p 4 out/Docktron-debug.apk out/aligned.apk
+          $BT/apksigner sign --ks /tmp/docktron.jks --ks-pass "pass:$KS_PW" --key-alias "$KS_ALIAS" --key-pass "pass:$KS_PW" --out out/Docktron-debug.apk out/aligned.apk
+          $BT/apksigner verify --print-certs out/Docktron-debug.apk | head -3
+          rm -f /tmp/docktron.jks out/aligned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Docktron-debug-apk
@@ -113,7 +119,7 @@ jobs:
       - name: Tauri desktop bundle (experimental)
         shell: bash
         working-directory: frontend
-        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.3.2"}'
+        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.3.5"}'
       - uses: actions/upload-artifact@v4
         with:
           name: Docktron-desktop-${{ matrix.os }}

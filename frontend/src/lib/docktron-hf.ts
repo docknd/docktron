@@ -69,7 +69,7 @@ export async function resolveHfLink(input: string, deviceRamGb: number, token = 
         engine: /\.gguf$/i.test(e.path) ? "GGUF" as const : "LiteRT-LM" as const,
         sizeBytes,
         sha256: e.lfs?.oid,
-        downloadUrl: `https://huggingface.co/${repo}/resolve/${revision}/${e.path.split("/").map(encodeURIComponent).join("/")}`,
+        downloadUrl: `https://huggingface.co/${repo}/resolve/${revision.split("/").map(encodeURIComponent).join("%2F")}/${e.path.split("/").map(encodeURIComponent).join("/")}`,
         ramWarning: ramWarning(sizeBytes, deviceRamGb),
       };
     })

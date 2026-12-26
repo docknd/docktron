@@ -7,6 +7,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.3.5',
+    items: [
+      ['Models open inline', 'GGUF, LiteRT-LM and Hugging Face now open their model section directly in Settings, with a clear way back to AI and keys.'],
+      ['One microphone owner', 'Push-to-talk waits for wake-word audio and its recogniser to release the microphone, shows live speech, and resumes wake listening only after speech ends.'],
+    ],
+  },
+  {
     version: '0.3.4',
     items: [
       ['Model rows now open', 'Tapping GGUF, LiteRT-LM or Hugging Face in AI and keys closes Settings and jumps straight to that model section.'],

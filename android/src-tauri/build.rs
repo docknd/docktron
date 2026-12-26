@@ -12,7 +12,7 @@ fn main() {
     };
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .plugin("docktronvoice", plugin(&["listen", "speak", "stop", "qr", "voices"]))
+            .plugin("docktronvoice", plugin(&["listen", "speak", "stop", "qr", "voices", "status"]))
             .plugin(
                 "docktronbrain",
                 plugin(&[
