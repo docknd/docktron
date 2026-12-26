@@ -7,6 +7,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.0.0',
+    items: [
+      ['Cockpit layouts', 'Phone, tablet portrait and tablet landscape each get their own stage: core and captions stay visible while the live browser page sits beside or below, with Take over, Give back and STOP always in reach. Rotate or fold and it rearranges itself.'],
+      ['Talk while browsing', 'Ask Docktron to search and watch the real page open in the app. It narrates what it is doing, asks before anything that sends or pays, and refuses banking and password pages.'],
+      ['Proof in CI', 'Every build now screenshots the HUD at five phone and tablet sizes, idle and browsing, so layout breakage is caught before it reaches you.'],
+    ],
+  },
+  {
     version: '0.9.0',
     items: [
       ['Live conversation', 'Docktron sends after about a second of silence, speaks sentence by sentence in a UK voice, reopens the mic for follow-ups, and a tap interrupts instantly. Double-tap the core or press Volume Down twice to stop everything.'],

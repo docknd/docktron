@@ -92,6 +92,34 @@ jobs:
           if-no-files-found: error
 
 
+  screenshots:
+    name: HUD screenshots (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm install -g npm@11
+      - name: Build HUD
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:tauri
+      - name: Playwright screenshots 360x800 412x915 768x1024 1200x800 600x960
+        working-directory: frontend
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 4173 --directory dist &
+          sleep 2
+          node scripts/screenshots.mjs
+          ls -lh screenshots/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hud-screenshots
+          path: frontend/screenshots/
+          if-no-files-found: error
+
   release:
     name: GitHub Release
     needs: [android]
