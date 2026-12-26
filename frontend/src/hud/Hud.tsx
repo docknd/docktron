@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import DotCore from './DotCore';
-import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES } from './logic';
+import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES, makePersona, personaAllowed, type Persona } from './logic';
 import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
@@ -42,6 +42,11 @@ export default function Hud(){
   const [pilotMode,setPilotMode]=useState(store.get('pilotMode','act'));
   const [pilotSpeed,setPilotSpeed]=useState(store.get('pilotSpeed','normal'));
   const [micBlocked,setMicBlocked]=useState(false);
+  const [personaSite,setPersonaSite]=useState('');
+  const [personaAlias,setPersonaAlias]=useState('');
+  const [personaKey,setPersonaKey]=useState('');
+  const [persona,setPersona]=useState<Persona|null>(null);
+  const [showPw,setShowPw]=useState(false);
   const rmsRef=useRef(0);
   const busyRef=useRef(false);
   const stopRef=useRef(false);
@@ -381,6 +386,44 @@ export default function Hud(){
             const r=await inv<{ok:boolean;said?:string}>('plugin:docktronvoice|enrolVoice');
             if(r.ok) store.set('voiceEnrolled','1'); return r.said||(r.ok?'Voice enrolled.':'Enrolment failed.'); })}>Enrol my voice (3 clips)</button>
         </div>
+
+        <h3>Persona Vault</h3>
+        <p className="dim">A fake identity per site. Your real identity stays in the encrypted vault and is never filled. Banking, payment and password-manager sites are refused. Every creation is audit-logged on this phone.</p>
+        <div className="row"><input className="key" placeholder="Site, e.g. example.com" value={personaSite} onChange={(e)=>setPersonaSite(e.target.value)} /></div>
+        <div className="row"><input className="key" type="password" placeholder="SimpleLogin API key (optional, Keystore)" value={personaKey} onChange={(e)=>setPersonaKey(e.target.value)} />
+          <button className="btn small" onClick={()=>void settingsAction(async()=>{
+            await inv('plugin:docktronextra|vaultSet',{key:'simplelogin',value:personaKey.trim()}); setPersonaKey('');
+            return 'Alias key saved in Keystore vault.'; })}>Save key</button></div>
+        <div className="row"><input className="key" placeholder="Manual alias email (fallback)" value={personaAlias} onChange={(e)=>setPersonaAlias(e.target.value)} /></div>
+        <div className="row">
+          <button className="btn primary" onClick={()=>void settingsAction(async()=>{
+            const site=personaSite.trim().toLowerCase(); if(!site) return 'Type the site first.';
+            if(!personaAllowed(site)) return BANK_REFUSAL;
+            let email=personaAlias.trim();
+            if(!email){ const v=await inv<{value?:string}>('plugin:docktronextra|vaultGet',{key:'simplelogin'});
+              if(!v.value) return 'No alias yet: save a SimpleLogin key or paste a manual alias.';
+              const r=await inv<{email:string}>('plugin:docktronextra|aliasCreate',{apiKey:v.value,hostname:site}); email=r.email; }
+            const made=makePersona(site,email);
+            await inv('plugin:docktronextra|vaultSet',{key:'persona:'+site,value:JSON.stringify(made)});
+            const log=JSON.parse(store.get('personaAudit','[]')) as string[];
+            log.push(new Date().toISOString()+' created persona for '+site+' ('+email+')');
+            store.set('personaAudit',JSON.stringify(log.slice(-50)));
+            setPersona(made); setShowPw(false);
+            return 'Persona created for '+site+'. Approve before any signup submit.'; })}>Create persona</button>
+          {persona&&<button className="btn" onClick={()=>void settingsAction(async()=>{
+            setSheet('none'); setBrowserOn(true); setBrowserUrl('https://'+persona.site);
+            await inv('plugin:docktronbrowser|open',{url:'https://'+persona.site,manual:true});
+            return 'Opened '+persona.site+'. I will fill name/email only after your approval; password fields are never auto-filled — reveal it in Persona Vault and paste it yourself.'; })}>Open site &amp; fill</button>}
+          {persona&&<button className="btn danger" onClick={()=>void settingsAction(async()=>{
+            await inv('plugin:docktronextra|vaultDelete',{key:'persona:'+persona.site});
+            const log=JSON.parse(store.get('personaAudit','[]')) as string[];
+            log.push(new Date().toISOString()+' deleted persona for '+persona.site);
+            store.set('personaAudit',JSON.stringify(log.slice(-50)));
+            setPersona(null); return 'Persona deleted from vault. Delete the alias in SimpleLogin too if you created one there.'; })}>Delete persona</button>}
+        </div>
+        {persona&&<p className="caption small">{persona.name} · {persona.email}<br/>
+          Password: {showPw?persona.password:'••••••••••••'} <button className="linklike" onClick={()=>setShowPw(!showPw)}>{showPw?'Hide':'Reveal'}</button><br/>
+          <span className="dim">Verification link goes to the alias inbox and forwards to you — open it, check the site matches {persona.site}, then approve. Never enter codes on banking/payment pages.</span></p>}
         <h3>Free AI keys (optional, stored in Android Keystore)</h3>
         {(['google','nvidia','openrouter'] as const).map(id=>(
           <div className="row" key={id}>
