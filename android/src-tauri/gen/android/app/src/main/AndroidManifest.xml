@@ -20,6 +20,10 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Updates (UpdatePlugin.kt): lets Docktron open Android's installer for its own new version. Android asks you each time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Offline commands (v0.7.0): call/text by contact name, only if Ahmad allows it when asked. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Offline commands (v0.7.0): brightness, only if Ahmad allows "Modify system settings". -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Android 11+ hides other apps: let VoicePlugin find the speech services. -->
@@ -30,6 +34,10 @@
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <!-- which app is the home screen: teaching a task starts there -->
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
+        <!-- Offline commands (v0.7.0): dialler, SMS draft and WhatsApp draft targets. -->
+        <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
+        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
+        <package android:name="com.whatsapp" />
     </queries>
 
     <!-- AndroidTV support -->

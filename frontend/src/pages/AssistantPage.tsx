@@ -37,6 +37,7 @@ import { failureExplanation, localReply } from '../lib/docktron-home';
 import { ggufChatWithFallback, recordLastError } from '../lib/docktron-models';
 import { ggufStatus } from '../lib/docktron-providers-pals';
 import { parseInstant } from '../lib/docktron-instant';
+import { executeOfflineCommand } from '../lib/docktron-offline';
 import { getAssistantName } from '../lib/docktron-safety';
 import type { ErrorReportInput } from '../lib/errorReport';
 
@@ -1030,6 +1031,18 @@ export function AssistantPage() {
       // Instant commands and local replies first: they work with no brain,
       // offline, and never wait for a model (v0.4.0 Phase 1).
       if (onPhone()) {
+        // v0.7.0 offline command router first: no model, key or network.
+        // Approvals/clarifications come back as replies with tap chips.
+        const offline = await executeOfflineCommand(text, { linked: isSynced() });
+        if (runId !== runIdRef.current) return;
+        if (offline) {
+          say({ role: 'docktron', text: offline.reply });
+          go('speaking');
+          await playBrowser(offline.reply, runId);
+          if (runId !== runIdRef.current) return;
+          abortRef.current = null;
+          return resume();
+        }
         const instant = parseInstant(text);
         const local = instant.handled ? instant.reply : localReply(text, getAssistantName());
         if (local) {

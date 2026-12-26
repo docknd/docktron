@@ -1,6 +1,9 @@
 package com.docknd.docktron
 
+import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -11,7 +14,10 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Environment
 import android.os.Handler
+import android.os.StatFs
+import android.provider.ContactsContract
 import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.MediaStore
@@ -23,6 +29,8 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -35,6 +43,7 @@ import kotlin.math.roundToInt
 class CommandArgs {
     var action: String = ""
     var text: String = ""
+    var to: String = ""
     var number: Int = -1
     var hour: Int = -1
     var minute: Int = -1
@@ -65,6 +74,161 @@ class CommandPlugin(private val activity: Activity) : Plugin(activity) {
         if (said == null || sound == null || said == SILENT) return answer(said)
         // A music app may ignore the key, or none may be open: say what really happened.
         Handler(Looper.getMainLooper()).postDelayed({ answer(if (audio.isMusicActive == sound) said else if (sound) "Nothing started playing. Open your music app first." else "It's still playing. Please pause it in its app.") }, 1500)
+    }
+
+
+    /**
+     * v0.7.0 offline commands that need Android hands: contacts, drafts,
+     * settings panels, brightness, clipboard, storage, screen reading.
+     * Approval already happened in the frontend router; drafts still need
+     * Ahmad to press send, and the dialler still needs him to press call.
+     */
+    @Command
+    fun offline(invoke: Invoke) {
+        val a = invoke.parseArgs(CommandArgs::class.java)
+        val out = JSObject()
+        try {
+            when (a.action) {
+                "contact" -> contact(a.text, out)
+                "requestcontacts" -> {
+                    ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.READ_CONTACTS), 7007)
+                    out.put("said", "Android is asking about Contacts.")
+                }
+                "dial" -> {
+                    val number = OfflineRules.dialable(a.to)
+                    if (number.length < 3) out.put("said", "That number looks too short to dial.")
+                    else {
+                        go(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+                        out.put("said", "Dialler ready with $number — press call when you're ready.")
+                    }
+                }
+                "smsdraft" -> {
+                    val number = OfflineRules.dialable(a.to)
+                    go(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number")).putExtra("sms_body", a.text.take(1000)))
+                    out.put("said", "Text draft opened — check it and press send yourself. I never send it.")
+                }
+                "whatsappdraft" -> {
+                    val digits = OfflineRules.whatsappNumber(a.to)
+                    if (digits.length >= 7) {
+                        val view = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=" + Uri.encode(a.text.take(1000))))
+                        try { go(view.setPackage("com.whatsapp")) } catch (_: ActivityNotFoundException) { go(view.setPackage(null)) }
+                    } else {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.text.take(1000))
+                        if (activity.packageManager.getLaunchIntentForPackage("com.whatsapp") != null) go(send.setPackage("com.whatsapp"))
+                        else go(Intent.createChooser(send, "Share with"))
+                    }
+                    out.put("said", "WhatsApp draft opened — check it and press send yourself. I never send it.")
+                }
+                "share" -> {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.text.take(2000))
+                    go(Intent.createChooser(send, "Share with"))
+                    out.put("said", "Share sheet opened — pick where it goes.")
+                }
+                "settingtoggle" -> out.put("said", settingToggle(a.text, a.number == 1))
+                "brightness" -> out.put("said", brightness(a.number))
+                "clipboardread" -> {
+                    if (!activity.hasWindowFocus()) out.put("said", "Android only shares the clipboard with the app in front — open Docktron and ask again.")
+                    else {
+                        val clip = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val text = clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString().orEmpty()
+                        if (text.isBlank()) out.put("said", "The clipboard is empty.") else out.put("text", OfflineRules.scrubVisible(text.take(2000)))
+                    }
+                }
+                "clipboardwrite" -> {
+                    if (!activity.hasWindowFocus()) out.put("said", "Android only lets the app in front use the clipboard — open Docktron and ask again.")
+                    else {
+                        val clip = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clip.setPrimaryClip(ClipData.newPlainText("Docktron", a.text.take(2000)))
+                        out.put("said", "Copied to the clipboard.")
+                    }
+                }
+                "storage" -> {
+                    val stat = StatFs(Environment.getDataDirectory().path)
+                    val freeGb = stat.availableBytes / 1_000_000_000.0
+                    val totalGb = stat.totalBytes / 1_000_000_000.0
+                    out.put("said", "Storage: %.1f GB free of %.0f GB on this phone.".format(freeGb, totalGb))
+                }
+                "screenread" -> {
+                    val pilot = PilotService.on
+                    if (pilot == null) out.put("said", "Pilot is off. Switch Docktron Pilot on in Android Accessibility settings (Essentials, Presence & safety), open the app you want read, then ask again.")
+                    else {
+                        val (app, text) = pilot.visibleText()
+                        if (text.isBlank()) out.put("said", app)
+                        else { out.put("app", app); out.put("text", OfflineRules.scrubVisible(text)) }
+                    }
+                }
+                else -> out.put("said", "I don't know that offline command yet.")
+            }
+        } catch (_: ActivityNotFoundException) {
+            out.put("said", "No app on this phone can do that part. Nothing was sent.")
+        } catch (_: SecurityException) {
+            out.put("said", "Your phone didn't allow that. Nothing was sent.")
+        }
+        invoke.resolve(out)
+    }
+
+    private fun contact(query: String, out: JSObject) {
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            out.put("status", "needpermission"); return
+        }
+        val first = query.trim().split(" ").firstOrNull().orEmpty()
+        val hits = ArrayList<OfflineRules.ContactHit>()
+        activity.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+            arrayOf("%$first%"), null,
+        )?.use { cursor ->
+            while (cursor.moveToNext() && hits.size < 50) {
+                val name = cursor.getString(0).orEmpty()
+                val number = cursor.getString(1).orEmpty()
+                if (name.isNotBlank() && number.isNotBlank()) hits.add(OfflineRules.ContactHit(name, number))
+            }
+        }
+        val picked = OfflineRules.pickContacts(query, hits)
+        when {
+            picked.isEmpty() -> out.put("status", "none")
+            picked.size == 1 -> {
+                out.put("status", "ok"); out.put("name", picked[0].name); out.put("number", picked[0].number)
+            }
+            else -> {
+                out.put("status", "many")
+                out.put("matches", picked.take(5).joinToString(";") { "${it.name}|${it.number}" })
+            }
+        }
+    }
+
+    /** Android 10+ reserves these switches for the user: open the exact panel/page. */
+    private fun settingToggle(what: String, on: Boolean): String {
+        val word = if (on) "on" else "off"
+        val (intent, name) = when (what) {
+            "wifi" -> Intent(Settings.Panel.ACTION_WIFI) to "Wi-Fi"
+            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS) to "Bluetooth"
+            "airplane mode", "flight mode" -> Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS) to "Airplane mode"
+            "mobile data" -> Intent(Settings.ACTION_DATA_ROAMING_SETTINGS) to "Mobile data"
+            "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS) to "Location"
+            "do not disturb" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) to "Do not disturb"
+            else -> Intent(Settings.ACTION_SETTINGS) to "Settings"
+        }
+        go(intent)
+        return "Android doesn't let apps flip $name themselves, so I opened it for you — tap the switch to turn it $word."
+    }
+
+    private fun brightness(number: Int): String {
+        if (!Settings.System.canWrite(activity)) {
+            go(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + activity.packageName)))
+            return "To change brightness I need “Modify system settings” allowed for Docktron — Android is showing that page. Allow it, then ask again."
+        }
+        val current = try { Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS) } catch (_: Exception) { 128 }
+        val target = when (number) {
+            -2 -> (current + 64).coerceAtMost(255)
+            -3 -> (current - 64).coerceAtLeast(10)
+            in 0..100 -> (number * 255 / 100).coerceIn(10, 255)
+            else -> return "Say a brightness from 0 to 100 percent."
+        }
+        Settings.System.putInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        Settings.System.putInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, target)
+        return "Brightness ${target * 100 / 255} percent."
     }
 
     /** A search page or news feed for frontend/src/lib/skills.ts. Only these two addresses, and no redirects: a web page can't send Docktron anywhere. */
@@ -158,6 +322,7 @@ class CommandPlugin(private val activity: Activity) : Plugin(activity) {
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
         val (label, id) = apps.firstOrNull { it.first.lowercase() == want } ?: apps.filter { it.first.lowercase().startsWith("$want ") }.minByOrNull { it.first.length } ?: return null
+        if (OfflineRules.blockedApp(name, label, id)) return "I stay out of banking, payment and password apps. Please open $label yourself."
         go(pm.getLaunchIntentForPackage(id) ?: return null)
         return "Opening $label."
     }

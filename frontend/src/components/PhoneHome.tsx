@@ -45,6 +45,7 @@ import { assistantStatus, getVoiceSettings, listNativeVoices, wakeStatus } from 
 import { pilotState } from "../lib/pilot";
 import { phoneApp } from "../lib/update";
 import { NOTES } from "../lib/releaseNotes";
+import { COMMAND_CATALOG, parseOfflineRoute, pendingChips, type OfflineOption } from "../lib/docktron-offline";
 
 /** Android's back button closes the top layer before leaving the app. */
 export function useBack(open: boolean, closeTop: () => void) {
@@ -62,7 +63,7 @@ export type HomeLine = { role: "user" | "docktron" | "system"; text: string; met
 type Section = "home" | "presence" | "connectors" | "voice" | "life" | "essentials";
 type View = "main" | "brain" | "selftest";
 
-const CHIPS = ["Plan my day", "What's in the news today?", "Set a timer for 10 minutes", "Help"];
+const CHIPS = ["Plan my day", "Set a timer for 10 minutes", "Note down buy milk", "What's the weather?"];
 
 export function PhoneHome(p: {
   tab: HomeTab;
@@ -122,6 +123,13 @@ export function PhoneHome(p: {
     return () => window.removeEventListener(BROWSER_RESULT_EVENT, onResult);
   }, []);
   const [fileNote, setFileNote] = useState("");
+  const [offlineChips, setOfflineChips] = useState<OfflineOption[]>(() => pendingChips());
+  useEffect(() => {
+    const refresh = () => setOfflineChips(pendingChips());
+    window.addEventListener("docktron-offline-pending", refresh);
+    refresh();
+    return () => window.removeEventListener("docktron-offline-pending", refresh);
+  }, [p.log]);
   const [shownLines, setShownLines] = useState(60);
   const gemma = useGemma();
   const status = brainStatus(p.link, gemma, p.linked, ggufModels);
@@ -166,6 +174,9 @@ export function PhoneHome(p: {
         addBrowserLines([{ role: "user", text }, { role: "docktron", text: refusal }]);
         return;
       }
+      // Offline commands (incl. approval yes/no) never go to the browser:
+      // "open Google Maps" is an app, not a web search.
+      if (pendingChips().length || parseOfflineRoute(text)) { p.onAsk(text); return; }
       const intent = parseBrowserIntent(text);
       if (intent) {
         addBrowserLines([
@@ -236,6 +247,7 @@ export function PhoneHome(p: {
           name={name} link={p.link} gemma={gemma} linked={p.linked} ggufModels={ggufModels}
           onBack={() => setView("main")} onBrain={openBrain}
           go={(tab, sec) => { if (sec) setSection(sec); p.onTab(tab); setView("main"); }}
+          onTry={(example) => { p.onTab("chat"); setView("main"); p.onAsk(example); }}
         />
       ) : (
         <main className="dh-main">
@@ -286,6 +298,13 @@ export function PhoneHome(p: {
                 {p.heard && <p className="dh-heard">“{p.heard}”</p>}
               </div>
 
+              {offlineChips.length > 0 && (
+                <div className="dh-chips" aria-label="Approve or choose">
+                  {offlineChips.map((c) => (
+                    <button key={c.label} type="button" onClick={() => p.onAsk(c.command)}>{c.label}</button>
+                  ))}
+                </div>
+              )}
               <div className="dh-chips" aria-label="Suggestions">
                 {CHIPS.map((c) => <button key={c} type="button" onClick={() => askOrBrowse(c)}>{c}</button>)}
                 <button type="button" onClick={() => askOrBrowse("Search for today's top news")}>Search the web</button>
@@ -354,6 +373,9 @@ export function PhoneHome(p: {
               <div className="dh-cards">
                 <button type="button" className="dh-card hero" onClick={() => setView("selftest")}>
                   <b>✓ Self-test</b><span>Every feature: yes, no or partial — tap a row to open it.</span>
+                </button>
+                <button type="button" className="dh-card hero" onClick={() => openSection("essentials")}>
+                  <b>⚡ Offline commands</b><span>Call, text drafts, alarms, torch, notes, clipboard, screen reading and more — no brain, no network. Learned phrases live here too.</span>
                 </button>
                 <button type="button" className="dh-card hero" onClick={() => p.onTab("business")}>
                   <b>💼 Business</b><span>Approval Queue, daily brief, leads, invoices, scheduling, reviews and admin — nothing sends without your approval.</span>
@@ -552,6 +574,7 @@ type Item = { group: string; name: string; verdict: SelfTestVerdict; detail: str
 function SelfTest(p: {
   name: string; link: PhoneLink; gemma: GemmaState | null; linked: boolean; ggufModels: string[];
   onBack: () => void; onBrain: () => void; go: (tab: HomeTab, section?: Section) => void;
+  onTry: (example: string) => void;
 }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [running, setRunning] = useState(false);
@@ -589,7 +612,7 @@ function SelfTest(p: {
     setItems([
       // Core (v0.4.0 Phase 1)
       { group: "Chat & brain", name: "Brain (answers chat)", verdict: status.ready ? yes : p.ggufModels.length ? part : no, detail: status.detail, open: p.onBrain },
-      { group: "Chat & brain", name: "Instant commands & local replies (no brain)", verdict: yes, detail: "Alarms, timers, torch, volume, remember, time, help — offline, no key.", open: () => go("chat") },
+      { group: "Chat & brain", name: "Instant commands & local replies (no brain)", verdict: yes, detail: "v0.7 router before the model: calls, drafts, alarms, torch, notes, clipboard, screen, weather cache, remember — offline, no key. Full tap-to-try list below.", open: () => go("chat") },
       { group: "Chat & brain", name: "Chat home + bottom bar", verdict: yes, detail: "Chat · Browser · Business · Essentials · Settings, always visible, phone and tablet.", open: () => go("chat") },
       // v0.1
       { group: "v0.1 — core", name: "Safety modes, audit log, approvals", verdict: yes, detail: `Mode: ${getMode()}. Send/buy/post/delete always ask first; banking and password apps refused.`, open: () => go("essentials", "presence") },
@@ -653,6 +676,12 @@ function SelfTest(p: {
       { group: "v0.6 — speed & models", name: "Gemma flagship (optional, 8 GB+)", verdict: p.gemma?.state === "ready" ? yes : part, detail: p.gemma?.state === "ready" ? "Gemma downloaded and ready." : "Optional only, with a clear warning before its big download. The small tiers are the default.", open: () => go("essentials", "voice") },
       { group: "v0.6 — speed & models", name: "Crash / out-of-memory fallback", verdict: yes, detail: "If a model fails, Docktron tries the smallest downloaded model, then instant commands, explains in plain words and logs it under Essentials, Last error.", open: () => go("essentials", "essentials") },
       { group: "v0.6 — speed & models", name: "Background: bubble, wake word, Pilot survive closing the app", verdict: part, detail: "Wake word runs as a foreground service with a visible notification; the bubble is a sticky foreground service; Pilot is an accessibility service. Android can still stop background work — battery set to Unrestricted helps.", open: () => go("essentials", "presence") },
+      // v0.7.0 offline commands: every row tap-to-tries the example in Chat
+      ...COMMAND_CATALOG.map((c) => ({
+        group: c.group, name: c.label, verdict: c.verdict,
+        detail: `${c.detail} Try: “${c.example}” — tap this row to try it now.`,
+        open: () => p.onTry(c.example),
+      })),
       { group: "v0.3 — hands & models", name: "Default assistant role", verdict: assistant?.held ? yes : part, detail: assistant?.held ? "Docktron is your default assistant." : "Optional: set Docktron as default assistant in Voice & models, so long-press home summons it.", open: () => go("essentials", "voice") },
     ]);
     setRunning(false);

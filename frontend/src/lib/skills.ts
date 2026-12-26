@@ -115,6 +115,22 @@ export const readNews = (xml: string): string[] =>
 const SKY: Record<number, string> = { 0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'showers', 81: 'showers', 82: 'heavy showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail' };
 const CITY = 'docktron.phone.city';
 
+const WEATHER_CACHE = 'docktron.weatherCache';
+export interface CachedWeather { text: string; at: string; place: string }
+/** Last fetched weather + when, for offline commands (v0.7.0). */
+export function cachedWeather(): CachedWeather | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(WEATHER_CACHE) || 'null') as CachedWeather | null;
+    return c?.text && c?.at ? c : null;
+  } catch { return null; }
+}
+/** Fetch weather now (online only) and cache it with a timestamp. */
+export async function fetchWeatherText(place: string): Promise<string> {
+  const text = await weather(place, AbortSignal.timeout(12_000));
+  if (text === ASK_CITY) throw new Error('Which town? Say “weather in Southend”.');
+  return text;
+}
+
 async function weather(place: string, signal: AbortSignal): Promise<string> {
   const city = place || localStorage.getItem(CITY) || '';
   if (!city) return ASK_CITY;
@@ -127,7 +143,9 @@ async function weather(place: string, signal: AbortSignal): Promise<string> {
   localStorage.setItem(CITY, city);
   const c = w.current, d = w.daily;
   const day = (i: number) => `${SKY[d.weather_code[i]] ?? 'mixed'}, ${d.temperature_2m_min[i]} to ${d.temperature_2m_max[i]} °C, ${d.precipitation_probability_max[i]}% chance of rain`;
-  return `Weather in ${[at.name, at.admin1, at.country].filter(Boolean).join(', ')}. Now: ${SKY[c.weather_code] ?? 'mixed'}, ${c.temperature_2m} °C, feels like ${c.apparent_temperature}, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h. Today: ${day(0)}. Tomorrow: ${day(1)}. The day after: ${day(2)}.`;
+  const text = `Weather in ${[at.name, at.admin1, at.country].filter(Boolean).join(', ')}. Now: ${SKY[c.weather_code] ?? 'mixed'}, ${c.temperature_2m} °C, feels like ${c.apparent_temperature}, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h. Today: ${day(0)}. Tomorrow: ${day(1)}. The day after: ${day(2)}.`;
+  try { localStorage.setItem(WEATHER_CACHE, JSON.stringify({ text, at: new Date().toISOString(), place: city })); } catch { /* ignore */ }
+  return text;
 }
 const ASK_CITY = 'You don’t know the user’s city. Ask which city they mean.';
 
