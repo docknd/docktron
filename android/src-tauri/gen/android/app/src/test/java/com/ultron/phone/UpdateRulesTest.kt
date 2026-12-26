@@ -9,7 +9,7 @@ class UpdateRulesTest {
     private val base = "https://github.com/docknd/docktron/releases/download"
 
     @Test fun onlyThisProjectsReleases() {
-        assertTrue(UpdateRules.allowed("$base/android-v1.0.4-test/Docktron-1.0.4-test-arm64.apk", sha))
+        assertTrue(UpdateRules.allowed("$base/v1.0.4-test/Docktron-debug.apk", sha))
         for (url in listOf(
             "http://github.com/docknd/docktron/releases/download/android-v1.0.4-test/a.apk",
             "https://github.com.evil.com/docknd/Docktron/releases/download/android-v1/a.apk",
