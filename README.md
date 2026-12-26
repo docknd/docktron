@@ -1,3 +1,20 @@
+# Docktron
+
+## ⭐ Good Build — v0.3.1 (recommended, anyone can install)
+
+**[Download Docktron v0.3.1 APK](https://github.com/docknd/docktron/releases/download/v0.3.1/Docktron-debug.apk)** · [All v0.3.1 downloads (Windows/Linux/Web)](https://github.com/docknd/docktron/releases/tag/v0.3.1)
+
+This is the build Ahmad loves and recommends. Android arm64, Android 8+ (minSdk 26), 212 MB, signed with the stable Docktron key (CN=Docktron, O=docknd), SHA-256 `84818bbdcc02cb5c54925be8786d721a559cf3dcb0d998633e4edd1f360c9e46`.
+
+**Install:** download the APK on your phone/tablet, open it, allow install from your browser/files app, then open Docktron and follow setup. It installs over other Docktron builds with the same signing key; going back to v0.3.1 from a newer version may need uninstall first (Android blocks downgrades), which clears app data.
+
+**What is good in v0.3.1:** true on-device "Hey Docktron" wake word (small model downloads in-app), UK voice, default-assistant summon, visible agent browser with Take over/Give back, Pilot phone control with approval gates and banking refusal, bubble, widget, GGUF + Gemma brains, business tab, in-app updater.
+
+**Known limits:** large APK; wake word needs the in-app model download and works best screen-on/charging (screen-off hotword is reserved for system assistants); local model speed depends on phone RAM; Pilot needs Accessibility permission and is sideload-only (not Play Store); no banking/payment automation, no silent sending/buying.
+
+Newer reboot builds are experimental and separate — v0.3.1 above stays the recommended good build until Ahmad says otherwise.
+
+---
 <div align="center">
 
 <img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">
