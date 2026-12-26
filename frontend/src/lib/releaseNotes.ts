@@ -7,6 +7,12 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.3.4',
+    items: [
+      ['Model rows now open', 'Tapping GGUF, LiteRT-LM or Hugging Face in AI and keys closes Settings and jumps straight to that model section.'],
+    ],
+  },
+  {
     version: '0.3.3',
     items: [
       ['Speech error 10 fixed', 'One microphone owner: the wake word pauses while you talk, the recogniser restarts cleanly with backoff instead of hammering your phone speech service, and errors now explain themselves in plain English.'],
