@@ -12,7 +12,7 @@ fn main() {
     };
     tauri_build::try_build(
         tauri_build::Attributes::new()
-            .plugin("docktronvoice", plugin(&["listen", "speak", "stop", "qr", "voices"]))
+            .plugin("docktronvoice", plugin(&["listen","micTest","micStatus","openMicSettings","speak","voices","stop","permissionState","requestMic","telemetry","saveLog","setAec","downloadVoiceModels","enrolVoice","verifyVoice","feedback","qr"]))
             .plugin(
                 "docktronbrain",
                 plugin(&[
@@ -22,19 +22,20 @@ fn main() {
                     "gemmawarm",
                     "gemmaget",
                     "gemmastatus",
-                    "gemmadelete",
+                    "gemmadelete","gemmaunload",
                     "open",
                     "paste",
                     "vaultget",
                     "vaultset",
                 ]),
             )
-            .plugin("docktronpilot", plugin(&["state", "allow", "fly", "halt", "learn", "replay", "lessons", "unlearn"]))
-            .plugin("docktroncommand", plugin(&["run", "lookup"]))
+            .plugin("docktronpilot", plugin(&["state","setPrefs","allow","fly","learn","replay","lessons","unlearn","halt"]))
+            .plugin("docktroncommand", plugin(&["run","offline","lookup"]))
             .plugin("docktronupdate", plugin(&["state", "get", "install"]))
             .plugin("docktronbubble", plugin(&["state", "show", "hide", "allow"]))
             .plugin("docktronnotify", plugin(&["state", "allow", "list", "clear"]))
-            .plugin("docktronbrowser", plugin(&["open", "navigate", "show", "close", "stop", "state", "back", "forward", "reload", "scroll", "newTab", "switchTab", "closeTab", "cookies", "screenshot", "snapshot", "click", "fill"])),
+            .plugin("docktronbrowser", plugin(&["open", "navigate", "show", "close", "stop", "state", "back", "forward", "reload", "scroll", "newTab", "switchTab", "closeTab", "cookies", "screenshot", "snapshot", "click","fill","place","pause","resume","highlight"])),
+            .plugin("docktronextra", plugin(&["alarmSchedule","alarmCancel","alarmStatus","alarmAllow","wakeStart","wakeStop","wakeStatus","wakePending","assistantStatus","assistantRequest","wakeModelDownload","deviceInfo","ggufProgress","ggufLoad","ggufDownload","ggufStatus","ggufChat","ggufDelete","vaultSet","vaultGet","vaultDelete","widgetBrief"])),
     )
     .expect("tauri build");
 }
