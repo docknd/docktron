@@ -49,3 +49,16 @@ export function speculative(partial:string):Speculative{
   return null;
 }
 export const CUES = { onIt:'On it.', done:'Done.', paused:'Paused.' } as const;
+
+// Persona Vault: per-site fake identity, real identity never leaves vault.
+export type Persona={site:string;name:string;email:string;password:string;created:string};
+const FIRST=['Alex','Jamie','Sam','Robin','Taylor','Jordan','Casey','Morgan','Riley','Avery'];
+const LAST=['Reed','Hayes','Brooks','Ward','Cole','Frost','Lane','Webb','Shaw','Price'];
+export function makePersona(site:string,email:string,rand:()=>number=Math.random):Persona{
+  const pick=(a:string[])=>a[Math.floor(rand()*a.length)%a.length];
+  const bytes=new Uint8Array(18); crypto.getRandomValues(bytes);
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%*';
+  const password=[...bytes].map(b=>chars[b%chars.length]).join('');
+  return {site,name:`${pick(FIRST)} ${pick(LAST)}`,email,password,created:new Date().toISOString()};
+}
+export const personaAllowed=(site:string)=>!isBanking(site)&&!/password|1password|bitwarden|lastpass/i.test(site);
