@@ -17,7 +17,7 @@ const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
     <PhoneSettings page={page} onPage={vi.fn()} settings={settings} update={vi.fn()} onReset={vi.fn()} onLook={vi.fn()}
-      accents={{ docktron: color('Docktron red'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violet') }}
+      accents={{ docktron: color('Docktron teal'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violet') }}
       pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
       onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()} supporter={null} onKey={vi.fn()} onSupport={vi.fn()}
       updates={quiet} {...more} />,
@@ -32,7 +32,7 @@ it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
   expect(names).toEqual(['AI and keys', 'Your PC', 'Voice and language', 'Conversation', 'Look and theme', 'About and help']);
-  for (const now of ['Add a free key', 'Female, English (UK) — default', 'Short replies, calls you sir', 'Neural orb, Docktron red', 'Version 1.0.6']) expect(menu).toContain(now);
+  for (const now of ['Add a free key', 'Female, English (UK) — default', 'Short replies, calls you sir', 'Docktron chat, Docktron teal', 'Version 1.0.6']) expect(menu).toContain(now);
 });
 
 it('marks About and help when a new version is out', () => {
@@ -52,7 +52,7 @@ it('keeps every setting reachable', () => {
     ['voice', ['Voice engine', 'Emma'], linked],
     ['talk', ['Replies', 'Docktron calls you', 'Who made it']],
     ['talk', ['ADHD mode'], linked],
-    ['look', ['Neural orb', 'Web orb', 'Humanoid', 'aria-label="Violet"']],
+    ['look', ['Docktron chat', 'Docktron chat (light)', 'aria-label="Violet"']],
     ['about', ['Check for updates', 'What’s new', 'What you can say', 'Report a problem', 'Privacy', 'Source code', 'Credits', 'Reset settings']],
     ['notes', NOTES.map((n) => `Version ${n.version}`)],
   ];

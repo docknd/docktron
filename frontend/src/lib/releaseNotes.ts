@@ -7,6 +7,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.4.0',
+    items: [
+      ['A clean chat-first home', 'Docktron now opens on a calm chat screen in its own teal, mint and violet — your assistant name and avatar at the top, the conversation in the middle, and Chat, Browser, Essentials and Settings always in the bottom bar. The old red head display is gone from the home screen.'],
+      ['Brain setup that never dead-ends', 'A guided setup chooses how Docktron thinks: download Gemma or a GGUF model to run on this phone, or add a provider key kept in the Keystore vault — with a Test button and clear status. If an answer ever fails, Docktron explains why and offers a Fix button instead of giving up.'],
+      ['Instant answers with no brain', 'Alarms, timers, torch, volume, remembering things, the time and help all work immediately, offline and with no AI set up.'],
+      ['Self-test for everything', 'Essentials and the home screen open a self-test listing every Docktron feature from v0.1 to today as yes, no or partial, each row opening that feature. Nothing from earlier versions has been removed.'],
+    ],
+  },
+  {
     version: '0.3.1',
     items: [
       ['Wake word that actually listens', 'The wake phrase now uses a dedicated on-device keyword spotter: download the small model once in Voice, Wake word, switch it on, and say the phrase. No internet, no beeps, with a live test screen, sensitivity control and auto-off timer.'],
