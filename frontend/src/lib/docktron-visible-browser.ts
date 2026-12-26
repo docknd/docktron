@@ -50,7 +50,8 @@ export function parseBrowserIntent(raw: string): BrowserIntent | null {
     const target = open[1].replace(/[?.!]+$/, "");
     const domain = target.match(DOMAIN);
     if (domain) return { kind: "open", task: text, query: domain[1] };
-    if (/\b(website|site|page|browser)\b/.test(target) || target.split(" ").length <= 4)
+    if (/\b(website|site|page|browser)\b/.test(target) ||
+        (target.split(" ").length >= 2 && !/^(the|my|a|an)\b/.test(target)))
       return { kind: "search", task: text, query: target.replace(/\b(website|site|page)\b/g, "").trim() || target };
     return { kind: "task", task: text };
   }
