@@ -86,6 +86,9 @@ class ExtraVaultKeyArgs {
 }
 
 @InvokeArg
+@InvokeArg
+class AliasArgs { var apiKey: String = ""; var hostname: String = "" }
+
 class WidgetBriefArgs {
     var name: String = ""
     var brief: String = ""
@@ -591,6 +594,29 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
                     .apply()
                 invoke.resolve(JSObject().apply { put("ok", true) })
             }
+        }
+    }
+
+    /** Persona Vault: create a SimpleLogin-compatible random alias. Key stays in Keystore vault; only sent to SimpleLogin. */
+    @Command
+    fun aliasCreate(invoke: Invoke) {
+        val args = invoke.parseArgs(AliasArgs::class.java)
+        if (args.apiKey.isBlank()) return invoke.reject("Add a SimpleLogin API key, or paste a manual alias.")
+        work.execute {
+            try {
+                val conn = URL("https://app.simplelogin.io/api/alias/random/new").openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"; conn.doOutput = true
+                conn.connectTimeout = 10000; conn.readTimeout = 20000
+                conn.setRequestProperty("Authentication", args.apiKey)
+                conn.setRequestProperty("Content-Type", "application/json")
+                val body = org.json.JSONObject().put("hostname", args.hostname).put("note", "Docktron Persona Vault").toString()
+                conn.outputStream.use { it.write(body.toByteArray()) }
+                val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.readText() ?: ""
+                val email = org.json.JSONObject(text).optString("email")
+                if (email.isBlank()) invoke.reject("Alias service refused (${conn.responseCode}). Check the key, or paste a manual alias.")
+                else invoke.resolve(JSObject().apply { put("email", email) })
+            } catch (e: Exception) { invoke.reject("Alias service unreachable: " + e.javaClass.simpleName) }
         }
     }
 
