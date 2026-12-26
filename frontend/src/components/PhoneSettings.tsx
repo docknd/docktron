@@ -8,6 +8,8 @@ import type { Settings } from '../pages/AssistantPage';
 import { OtherAi, PhoneLinkSettings } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 import { UpdateRow, type UpdateState } from './PhoneUpdate';
+import { CORE_THEMES, getCoreTheme, setCoreTheme, type CoreTheme } from '../lib/docktron-theme';
+import { DocktronCore } from './DocktronCore';
 
 /**
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
@@ -26,7 +28,7 @@ const TITLES: Record<SettingsPage, string> = {
   pc: 'Your PC',
   voice: 'Voice and language',
   talk: 'Conversation',
-  look: 'Look and theme',
+  look: 'Design',
   support: 'About',
   about: 'About and help',
   help: 'What you can say',
@@ -82,6 +84,7 @@ type Props = {
 export function PhoneSettings(p: Props) {
   const { page, onPage: go, settings: s, update, link } = p;
   const gemma = useGemma();
+  const [coreTheme, setCoreThemeState] = useState<CoreTheme>(() => getCoreTheme());
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -112,7 +115,7 @@ export function PhoneSettings(p: Props) {
             <Card>
               <Row icon={AudioLines} name="Voice and language" now={`${voiceName}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
               <Row icon={MessageSquareText} name="Conversation" now={`${s.replyStyle === 'short' ? 'Short' : 'Detailed'} replies${s.callMe ? `, calls you ${s.callMe}` : ''}`} onClick={() => go('talk')} />
-              <Row icon={Palette} name="Look and theme" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
+              <Row icon={Palette} name="Design" now={`Core: ${CORE_THEMES.find((t) => t.id === getCoreTheme())?.name ?? "Dot Core"}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
             </Card>
             <Card>
                             <Row icon={CircleHelp} name="About and help" now={found ? `Version ${found} is ready for you` : `Version ${version}`} dot={!!found} onClick={() => go('about')} />
@@ -224,6 +227,20 @@ export function PhoneSettings(p: Props) {
         {page === 'look' && (
           <>
             <fieldset>
+              <legend>Core theme</legend>
+              <Card>
+                {CORE_THEMES.map((t) => (
+                  <label key={t.id} className="ps-row">
+                    <DocktronCore phase="idle" size={64} theme={t.id} />
+                    <span><b>{t.name}{t.id === 'dot' ? ' (default)' : ''}</b><small>{t.about}</small></span>
+                    <input type="radio" name="core-theme" checked={coreTheme === t.id}
+                      onChange={() => { setCoreTheme(t.id); setCoreThemeState(t.id); }} />
+                  </label>
+                ))}
+              </Card>
+            </fieldset>
+            <p className="jv-hint">Tap the core on the home screen to talk. On tablet, desktop and web Docktron opens into BIG LAYER by itself.</p>
+            <fieldset>
               <legend>Your default look</legend>
               <Card>
                 {LOOKS.map(([l, name, about]) => (
@@ -234,7 +251,7 @@ export function PhoneSettings(p: Props) {
                 ))}
               </Card>
             </fieldset>
-            <p className="jv-hint">Docktron opens on the chat home. Browser, Essentials and Settings are always in the bottom bar.</p>
+            <p className="jv-hint">Docktron opens on the core. Browser, Business, Essentials and Settings are always in the dock below.</p>
             <fieldset>
               <legend>Colour <output>{p.accents[s.accent].label}</output></legend>
               <div className="jv-swatches">

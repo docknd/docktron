@@ -48,6 +48,7 @@ import { NOTES } from "../lib/releaseNotes";
 import { COMMAND_CATALOG, parseOfflineRoute, pendingChips } from "../lib/docktron-offline";
 import { DocktronCore } from "./DocktronCore";
 import { useLayoutMode } from "../lib/docktron-layout";
+import { useCoreTheme } from "../lib/docktron-theme";
 import { micStatus, micTest, openMicSettings, type MicStatus } from "../lib/docktron-voice";
 
 /** Android's back button closes the top layer before leaving the app. */
@@ -127,6 +128,7 @@ export function PhoneHome(p: {
   }, []);
   const [fileNote, setFileNote] = useState("");
   const mode = useLayoutMode();
+  const coreTheme = useCoreTheme();
   const [chatOpen, setChatOpen] = useState(false);
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const [wakeLabel, setWakeLabel] = useState("");
@@ -323,7 +325,7 @@ export function PhoneHome(p: {
   const coreButton = (size: number) => (
     <button type="button" className={`dh-core dh-core-${p.phase}`} onClick={p.onCore}
       aria-label={busy ? "Stop" : p.phase === "listening" ? "Stop listening" : "Tap the core to talk"}>
-      <DocktronCore phase={p.phase} size={size} />
+      <DocktronCore phase={p.phase} size={size} theme={coreTheme} />
     </button>
   );
   const phaseLabel = { idle: status.label, listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…" }[p.phase];
@@ -367,8 +369,9 @@ export function PhoneHome(p: {
                 </div>
               )}
               <div className="dh-hud-centre">
-                {coreButton(300)}
+                {coreButton(340)}
                 <p className="dh-core-hint">{coreHint}</p>
+                <h1 className="dh-greeting">{greeting}{lastReply ? "" : ", Ahmad"}</h1>
                 <p className="dh-reply-line" aria-live="polite">
                   {p.heard ? `“${p.heard}”` : lastReply || `I'm here. How can I help?`}
                 </p>
@@ -386,6 +389,7 @@ export function PhoneHome(p: {
                 <button type="button" className={p.pilot ? "on" : ""} onClick={p.onPilot} aria-pressed={p.pilot}><Crosshair size={19} aria-hidden /> Pilot</button>
                 <button type="button" onClick={() => setView("selftest")}><Check size={19} aria-hidden /> Self-test</button>
               </div>
+              {chips}
               {composer}
             </section>
           )}
@@ -811,8 +815,8 @@ function SelfTest(p: {
       { group: "v0.5 — business", name: "Honest no/partial: iMessage, WhatsApp, MyCo Pay, 50+ tools", verdict: part, detail: HONEST_LIMITS.map((x) => `${x.name}: ${x.verdict}`).join(" · ") + ". Full wording in Business, Honest limits.", open: () => go("business") },
       // v0.6.0 speed + small-model tiers
       { group: "v0.6 — speed & models", name: "Cold start (estimate)", verdict: coldMs > 0 ? yes : part, detail: coldMs > 0 ? `About ${(coldMs / 1000).toFixed(1)}s from app code starting to first screen on the last launch. Heavy panels now load only when opened. Tap to open Chat.` : "Measured on the next cold launch; heavy panels now load only when opened.", open: () => go("chat") },
-      { group: "v0.6 — speed & models", name: "App size on this phone", verdict: device?.appBytes ? yes : part, detail: device?.appBytes ? `Installed app file is ${formatBytes(device.appBytes)} (native code stripped and optimised in v0.6.0). Models are separate downloads you can delete.` : "App size is reported by the Android app; models are separate deletable downloads.", open: () => go("essentials", "voice") },
-      { group: "v0.6 — speed & models", name: "Device RAM + recommended model", verdict: device?.ramGb ? yes : part, detail: device?.ramGb ? `This phone: about ${device.ramGb.toFixed(1)} GB RAM. Recommended first: ${rec.label} (${rec.tierLabel}). Every model shows Fits your phone / Might be slow / Too big before download.` : "RAM could not be read here — set it by hand in the model manager; the Recommended tier is the safe default.", open: () => go("essentials", "voice") },
+      { group: "v0.6 — speed & models", name: "App size on this phone (budget ≤150 MB)", verdict: device?.appBytes ? (device.appBytes <= 150_000_000 ? yes : no) : part, detail: device?.appBytes ? `Installed app file is ${formatBytes(device.appBytes)} — size budget 150 MB max, aim 120 MB, no bundled models. Models are separate downloads you can delete.` : "App size is reported by the Android app; models are separate deletable downloads.", open: () => go("essentials", "voice") },
+      { group: "v0.6 — speed & models", name: "Device RAM + recommended model", verdict: device?.ramGb ? yes : part, detail: device?.ramGb ? `This phone: about ${device.ramGb.toFixed(1)} GB RAM. Recommended first: ${rec.name} (${rec.tierLabel}). Every model shows Fits your phone / Might be slow / Too big before download.` : "RAM could not be read here — set it by hand in the model manager; the Recommended tier is the safe default.", open: () => go("essentials", "voice") },
       { group: "v0.6 — speed & models", name: "Small-model tiers (SmolLM2 / Qwen 0.5B / Qwen 1.5B)", verdict: p.ggufModels.length ? yes : part, detail: p.ggufModels.length ? `Downloaded: ${p.ggufModels.join(", ")}. Chat answers offline; delete or hot-swap in the model manager.` : "None downloaded yet — Brain setup suggests the tier for this phone first, with size + RAM shown before download.", open: p.onBrain },
       { group: "v0.6 — speed & models", name: "Gemma flagship (optional, 8 GB+)", verdict: p.gemma?.state === "ready" ? yes : part, detail: p.gemma?.state === "ready" ? "Gemma downloaded and ready." : "Optional only, with a clear warning before its big download. The small tiers are the default.", open: () => go("essentials", "voice") },
       { group: "v0.6 — speed & models", name: "Crash / out-of-memory fallback", verdict: yes, detail: "If a model fails, Docktron tries the smallest downloaded model, then instant commands, explains in plain words and logs it under Essentials, Last error.", open: () => go("essentials", "essentials") },
@@ -999,7 +1003,8 @@ const CSS = `
 .dh-core{border:0;background:none;padding:0;cursor:pointer;border-radius:50%;-webkit-tap-highlight-color:transparent}
 .dh-core:focus-visible{outline:2px solid #2ee6a8;outline-offset:6px}
 .dh-core-canvas{display:block;max-width:78vw;height:auto}
-.dh-core-hint{margin:2px 0 0;font-size:17px;color:#e8fff6}
+.dh-core-hint{margin:2px 0 0;font-size:16px;color:#cbb9a8}
+.dh-greeting{margin:2px 0 0;font-size:clamp(30px,8.5vw,42px);font-weight:300;letter-spacing:-.02em;color:#fff8f0}
 .dh-reply-line{margin:0;max-width:42ch;color:#8fd8c8;font-size:15px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dh-chips-centre{justify-content:center;flex-wrap:wrap;overflow:visible;padding-top:10px}
 .dh-chip-pending{border-color:rgba(46,230,168,.7)!important;background:rgba(46,230,168,.16)!important;font-weight:650}
