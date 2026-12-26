@@ -36,6 +36,7 @@ jobs:
           ! grep -rn "getUserMedia\|speechSynthesis\|SpeechRecognition" frontend/src/hud frontend/src/main.tsx
           ! grep -rn "BusinessPanel\|EssentialsPanel" frontend/src/main.tsx frontend/src/hud
           echo "HUD is a pure visual stage; Kotlin owns hardware."
+          python3 scripts/audit_plugins.py
       - run: npm install -g npm@11
       - name: Frontend dependencies and build
         working-directory: frontend
