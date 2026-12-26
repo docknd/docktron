@@ -38,6 +38,7 @@ import { ggufChatWithFallback, recordLastError } from '../lib/docktron-models';
 import { ggufStatus } from '../lib/docktron-providers-pals';
 import { parseInstant } from '../lib/docktron-instant';
 import { executeOfflineCommand } from '../lib/docktron-offline';
+import { humanMicError } from '../lib/mic-errors';
 import { getAssistantName } from '../lib/docktron-safety';
 import type { ErrorReportInput } from '../lib/errorReport';
 
@@ -938,7 +939,7 @@ export function AssistantPage() {
         (e) => {
           phoneEarsRef.current = false;
           go('idle');
-          setLog((l) => [...l, { role: 'system', text: `Microphone: ${(e as Error)?.message ?? e}` }]);
+          setLog((l) => [...l, { role: 'system', text: `Microphone: ${humanMicError(e)}` }]);
         },
       );
       return;

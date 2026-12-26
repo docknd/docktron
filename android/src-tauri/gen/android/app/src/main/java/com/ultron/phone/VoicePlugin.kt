@@ -3,7 +3,12 @@ package com.docknd.docktron
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -68,7 +73,12 @@ class QrArgs {
 class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
     private var pending: Invoke? = null // the listen call still waiting for a sentence
-    private var disconnects = 0 // error 11s in a row, without a sentence in between
+    private var pendingOwner: String = MicRules.OWNER_PUSH_TO_TALK
+    private var requestedOwner: String = MicRules.OWNER_PUSH_TO_TALK
+    private var attempts = 0 // retryable recogniser errors in this session
+    private var triedUsFallback = false
+    @Volatile private var lastStartAt = 0L // debounce rapid restarts (error 10)
+    @Volatile private var offlineStop = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val chosen = ConcurrentHashMap<String, Voice>() // looked up once: a phone has hundreds of voices
@@ -92,81 +102,159 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun listen(invoke: Invoke) {
+    fun listen(invoke: Invoke) = listenInternal(invoke, MicRules.OWNER_PUSH_TO_TALK)
+
+    /** Self-test mic test: same single-owner path, plain-words result. */
+    @Command
+    fun micTest(invoke: Invoke) = listenInternal(invoke, MicRules.OWNER_TEST)
+
+    /** Recogniser owner + wake + permission status for the self-test. */
+    @Command
+    fun micStatus(invoke: Invoke) {
+        invoke.resolve(JSObject().apply {
+            put("owner", MicGate.owner)
+            put("ownerStatus", MicGate.status())
+            put("wakeState", WakeService.state)
+            put("wakeEngine", WakeService.currentEngine)
+            put("wakePaused", MicGate.wakeMustPause())
+            put("permission", getPermissionState("microphone").name.lowercase())
+            put("recogniserAvailable", SpeechRecognizer.isRecognitionAvailable(activity))
+            put("offlineReady", WakeKws.isReady(activity))
+            put("offlineDownloadState", WakeKws.downloadState)
+            put("offlineDownloadDone", WakeKws.downloadDone)
+            put("offlineDownloadTotal", WakeKws.MODEL_BYTES)
+        })
+    }
+
+    /** Deep link to Docktron's Android app settings (mic permission). */
+    @Command
+    fun openMicSettings(invoke: Invoke) {
+        try {
+            activity.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            invoke.resolve(JSObject().apply { put("said", "Opened Android settings — Permissions, Microphone, Allow.") })
+        } catch (_: Exception) {
+            invoke.reject("Couldn't open Android settings. Go to Settings, Apps, Docktron, Permissions, Microphone.")
+        }
+    }
+
+    private fun listenInternal(invoke: Invoke, owner: String) {
+        requestedOwner = owner
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", invoke, "micAnswered")
             return
         }
-        startListening(invoke)
+        startListening(invoke, owner)
     }
 
     @PermissionCallback
     private fun micAnswered(invoke: Invoke) {
-        if (getPermissionState("microphone") == PermissionState.GRANTED) startListening(invoke)
-        else invoke.reject("Microphone permission denied")
+        if (getPermissionState("microphone") == PermissionState.GRANTED) startListening(invoke, requestedOwner)
+        else invoke.reject(MicRules.errorMessage(9))
     }
 
-    private fun startListening(invoke: Invoke) {
+    private fun startListening(invoke: Invoke, owner: String) {
         val args = invoke.parseArgs(ListenArgs::class.java)
         activity.runOnUiThread {
-            if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
-                invoke.reject("This phone has no speech recognizer")
-                return@runOnUiThread
-            }
+            // Single recogniser owner: push-to-talk pauses the wake loop
+            // (WakeService polls MicGate) instead of competing with it —
+            // that competition was the v0.3.1 "error 10" failure.
+            MicGate.acquire(owner)
             if (pending != null) {
-                recognizer?.cancel()
+                destroyRecognizer()
                 answer(pending, "") // a newer listen replaces it
+                MicGate.acquire(owner)
             }
             pending = invoke
+            pendingOwner = owner
+            attempts = 0
+            triedUsFallback = false
+            offlineStop = false
+            if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
+                // No system recogniser at all: go straight to offline STT.
+                offlineFallback(invoke, 11)
+                return@runOnUiThread
+            }
             begin(invoke, args.lang)
         }
+    }
+
+    private fun destroyRecognizer() {
+        try { recognizer?.cancel() } catch (_: Exception) { }
+        try { recognizer?.destroy() } catch (_: Exception) { }
+        recognizer = null
+    }
+
+    private fun endSession() {
+        destroyRecognizer()
+        MicGate.release(pendingOwner) // wake word resumes after this
+        attempts = 0
     }
 
     /** Resolve a waiting listen once with what was heard ("" means listen again). */
     private fun answer(invoke: Invoke?, text: String) {
         if (invoke == null || pending !== invoke) return
         pending = null
-        disconnects = 0
-        val out = JSObject()
-        out.put("text", text)
-        invoke.resolve(out)
+        endSession()
+        invoke.resolve(JSObject().apply { put("text", text) })
     }
 
     private fun fail(invoke: Invoke, error: Int) {
         if (pending !== invoke) return
         pending = null
-        invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Your phone's speech service isn't answering. Tap the core to try again." else "Speech recognizer error $error")
+        endSession()
+        var message = MicRules.errorMessage(error)
+        if (MicRules.useOfflineFallback(error) && !WakeKws.isReady(activity)) {
+            message += " Tip: download the small offline speech model once in Essentials, Voice & models, and Docktron can listen with no speech service at all."
+        }
+        invoke.reject(message)
     }
 
-    // One recognizer, reused. Destroying and re-binding it for every sentence makes some
-    // phones' recognition service drop the connection: error 11, ERROR_SERVER_DISCONNECTED.
     private fun begin(invoke: Invoke, lang: String) {
         if (pending !== invoke) return // stopped or replaced while waiting to retry
-        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(activity).also { recognizer = it }
+        // Debounce: restarting the recogniser too fast is what triggers
+        // ERROR_TOO_MANY_REQUESTS (10) on many phones.
+        val sinceLast = System.currentTimeMillis() - lastStartAt
+        if (sinceLast in 0 until 700) {
+            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, lang) }, 700 - sinceLast)
+            return
+        }
+        lastStartAt = System.currentTimeMillis()
+        destroyRecognizer() // fresh recogniser per session, never a stale binding
+        val r = SpeechRecognizer.createSpeechRecognizer(activity).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 answer(invoke, results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "")
             }
             override fun onError(error: Int) {
-                // A dropped recognizer may send more errors after its first: those are not about the new one.
                 if (pending !== invoke || recognizer !== r) return
-                when (error) {
-                    // silence, nothing matched, or cut off by stop: just listen again
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                    SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> answer(invoke, "")
-                    // The recognition service went away (seen on an Honor and a Pixel 11, also while
-                    // nobody speaks): start over with a fresh one, a few times, slower each time: a new
-                    // connection made while the old one still closes is dropped with it.
-                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
-                        recognizer?.destroy()
-                        recognizer = null
-                        if (++disconnects <= 3) {
-                            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, lang) }, 1_000L * disconnects)
-                        } else {
-                            disconnects = 0
-                            fail(invoke, error)
-                        }
+                when {
+                    // Silence / no match / interrupted: listen again, but
+                    // debounced so the loop cannot hammer the service.
+                    error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_CLIENT -> {
+                        destroyRecognizer()
+                        Handler(Looper.getMainLooper()).postDelayed({ answer(invoke, "") }, 700)
                     }
+                    // UK English pack missing: try US English once.
+                    (error == 12 || error == 13) && lang.startsWith("en-GB") && !triedUsFallback -> {
+                        triedUsFallback = true
+                        destroyRecognizer()
+                        Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, "en-US") }, MicRules.backoffMs(1))
+                    }
+                    // Busy / too many requests / disconnected / network:
+                    // fresh recogniser, exponential backoff, then offline.
+                    MicRules.isRetryable(error) && attempts < 3 -> {
+                        attempts += 1
+                        destroyRecognizer()
+                        Handler(Looper.getMainLooper()).postDelayed(
+                            { begin(invoke, lang) }, MicRules.backoffMs(attempts),
+                        )
+                    }
+                    MicRules.useOfflineFallback(error) -> offlineFallback(invoke, error)
                     else -> fail(invoke, error)
                 }
             }
@@ -178,13 +266,89 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            // Android 13 and newer: words of ours it otherwise hears wrong ("orb mode" became "OB mode")
-            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Docktron", "orb mode", "humanoid mode", "Pilot"))
-        })
+        try {
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)
+                putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Docktron", "orb mode", "humanoid mode", "Pilot"))
+            })
+        } catch (_: Exception) {
+            offlineFallback(invoke, 8)
+        }
+    }
+
+    /**
+     * Offline fallback (sherpa-onnx, same downloaded model as the wake
+     * word): record one sentence on-device when the system recogniser
+     * keeps failing. Honest when the model is not downloaded yet.
+     */
+    private fun offlineFallback(invoke: Invoke, error: Int) {
+        if (pending !== invoke) return
+        destroyRecognizer()
+        if (!WakeKws.isReady(activity)) {
+            fail(invoke, error)
+            return
+        }
+        Thread {
+            val text = try { recordOfflineSentence() } catch (_: Exception) { "" }
+            activity.runOnUiThread {
+                if (pending !== invoke) return@runOnUiThread
+                if (text.isNotBlank()) answer(invoke, text)
+                else fail(invoke, error)
+            }
+        }.start()
+    }
+
+    /** Blocking: listen offline for one sentence (max ~10s, ends on silence). */
+    private fun recordOfflineSentence(): String {
+        val recognizer = WakeKws.createSttRecognizer(activity) ?: return ""
+        val stream = recognizer.createStream()
+        var record: AudioRecord? = null
+        try {
+            val minBuf = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            record = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, 16_000,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuf, 16_000),
+            )
+            if (record.state != AudioRecord.STATE_INITIALIZED) return ""
+            record.startRecording()
+            val chunk = ShortArray(1_600) // 100 ms
+            var heardSpeech = false
+            var silenceMs = 0
+            var totalMs = 0
+            while (!offlineStop && totalMs < 10_000) {
+                val n = record.read(chunk, 0, chunk.size)
+                if (n <= 0) continue
+                totalMs += 100
+                var sumSq = 0.0
+                val samples = FloatArray(n)
+                for (i in 0 until n) {
+                    val v = chunk[i] / 32768f
+                    samples[i] = v
+                    sumSq += (v * v).toDouble()
+                }
+                val rms = kotlin.math.sqrt(sumSq / n)
+                if (rms > 0.02) { heardSpeech = true; silenceMs = 0 } else if (heardSpeech) silenceMs += 100
+                stream.acceptWaveform(samples, 16_000)
+                while (recognizer.isReady(stream)) recognizer.decode(stream)
+                if (recognizer.isEndpoint(stream) && heardSpeech) break
+                if (heardSpeech && silenceMs >= 1_200) break
+                if (!heardSpeech && totalMs >= 5_000) break
+            }
+            // Tail padding so the last word is recognised.
+            stream.acceptWaveform(FloatArray(8_000), 16_000)
+            while (recognizer.isReady(stream)) recognizer.decode(stream)
+            val text = recognizer.getResult(stream).text.trim()
+            return if (text == text.uppercase()) text.lowercase() else text
+        } finally {
+            try { record?.stop() } catch (_: Exception) { }
+            try { record?.release() } catch (_: Exception) { }
+            try { stream.release() } catch (_: Exception) { }
+            try { recognizer.release() } catch (_: Exception) { }
+        }
     }
 
     /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
@@ -274,9 +438,10 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun stop(invoke: Invoke) {
+        offlineStop = true
         activity.runOnUiThread {
-            recognizer?.cancel()
-            answer(pending, "") // the page stops waiting too
+            destroyRecognizer()
+            answer(pending, "") // the page stops waiting too; wake resumes
         }
         tts?.stop()
         speaking.values.forEach { it.resolve() }
@@ -302,7 +467,9 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onDestroy() {
-        recognizer?.destroy()
+        offlineStop = true
+        destroyRecognizer()
+        MicGate.release(pendingOwner)
         tts?.shutdown()
         super.onDestroy()
     }

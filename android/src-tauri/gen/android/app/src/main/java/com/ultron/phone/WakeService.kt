@@ -52,6 +52,7 @@ class WakeService : Service() {
     private var restartPending: Runnable? = null
     private var autoOffPending: Runnable? = null
     @Volatile private var kwsRunning = false
+    private var restartAttempts = 0 // exponential backoff for recogniser errors
     private var spotter: KeywordSpotter? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -190,8 +191,21 @@ class WakeService : Service() {
                     return@thread
                 }
                 record.startRecording()
+                MicGate.acquire(MicRules.OWNER_WAKE)
                 val chunk = ShortArray(1_600) // 100 ms at 16 kHz
                 while (kwsRunning && listening) {
+                    // Single mic owner (v0.7.0): push-to-talk / mic test
+                    // preempts the wake word instead of competing with it.
+                    if (MicGate.wakeMustPause()) {
+                        try { record.stop() } catch (_: Exception) { }
+                        while (kwsRunning && listening && MicGate.wakeMustPause()) {
+                            Thread.sleep(200)
+                        }
+                        if (!kwsRunning || !listening) break
+                        MicGate.acquire(MicRules.OWNER_WAKE)
+                        try { record.startRecording() } catch (_: Exception) { break }
+                        continue
+                    }
                     val n = record.read(chunk, 0, chunk.size)
                     if (n <= 0) continue
                     val samples = FloatArray(n)
@@ -244,10 +258,17 @@ class WakeService : Service() {
     // ------------------------------------------------------------ recognizer loop (fallback)
     private fun begin() {
         if (!listening) return
+        if (MicGate.wakeMustPause()) {
+            // Push-to-talk owns the mic: wait, with backoff, then resume.
+            scheduleRestart(MicRules.backoffMs(2))
+            return
+        }
+        MicGate.acquire(MicRules.OWNER_WAKE)
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
-                if (checkHeard(results)) scheduleRestart(1_500) else scheduleRestart(300)
+                restartAttempts = 0
+                if (checkHeard(results)) scheduleRestart(1_500) else scheduleRestart(700)
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
@@ -264,12 +285,15 @@ class WakeService : Service() {
                 when (error) {
                     SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
                     SpeechRecognizer.ERROR_CLIENT,
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                        // Fresh recognizer, slower restart: rebinding too fast
-                        // makes some phones' speech service drop the connection.
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                    10, // ERROR_TOO_MANY_REQUESTS: rest, don't hammer
+                    12, 13 -> { // language pack missing
+                        // Fresh recognizer, exponential backoff: rebinding
+                        // too fast makes the speech service drop us (error 10).
                         try { recognizer?.destroy() } catch (_: Exception) { }
                         recognizer = null
-                        scheduleRestart(1_500)
+                        restartAttempts += 1
+                        scheduleRestart(MicRules.backoffMs(restartAttempts))
                     }
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                         state = "unavailable"
@@ -277,7 +301,7 @@ class WakeService : Service() {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
-                    else -> scheduleRestart(700) // silence / no match: keep listening
+                    else -> scheduleRestart(1_000) // silence / no match: keep listening, debounced
                 }
             }
 
@@ -301,7 +325,8 @@ class WakeService : Service() {
         } catch (_: Exception) {
             try { recognizer?.destroy() } catch (_: Exception) { }
             recognizer = null
-            scheduleRestart(1_500)
+            restartAttempts += 1
+            scheduleRestart(MicRules.backoffMs(restartAttempts))
         }
     }
 
@@ -385,6 +410,7 @@ class WakeService : Service() {
     private fun stopListening() {
         listening = false
         kwsRunning = false
+        MicGate.release(MicRules.OWNER_WAKE)
         autoOffPending?.let { main.removeCallbacks(it) }
         autoOffPending = null
         if (state == "listening") state = "stopped"
