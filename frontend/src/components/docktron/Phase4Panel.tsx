@@ -263,7 +263,7 @@ export function Phase4Panel() {
       </Section>
 
       <Section id="models" title="🧠 Model Manager — GGUF · LiteRT-LM · Hugging Face link" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
-        <h4 style={{ margin: "16px 0 6px" }}>2 · LiteRT-LM models</h4>
+        <h4 id="docktron-models-litert" style={{ margin: "16px 0 6px", scrollMarginTop: 12 }}>2 · LiteRT-LM models</h4>
         <p style={{ fontSize: 14 }}>
           Gemma (LiteRT-LM): {gemma ? `${gemma.state}${gemma.done ? ` · ${Math.round(gemma.done * 100)}%` : ""}${gemma.lowMemory ? " · low-memory phone" : ""}` : "status unavailable here (Android app only)"}
         </p>
@@ -282,7 +282,7 @@ export function Phase4Panel() {
             <br /><span style={{ opacity: 0.75 }}>{m.note}</span>
           </p>
         ))}
-        <h4 style={{ margin: "16px 0 6px" }}>1 · GGUF models</h4>
+        <h4 id="docktron-models-gguf" style={{ margin: "16px 0 6px", scrollMarginTop: 12 }}>1 · GGUF models</h4>
         <p style={{ fontSize: 14 }}>GGUF status: {ggufState}</p>
         <Row>
           <select value={ggufModel} onChange={(e) => setGgufModel(e.target.value)} aria-label="GGUF model">
@@ -311,7 +311,7 @@ export function Phase4Panel() {
         </Row>
         {ggufOut ? <pre style={{ whiteSpace: "pre-wrap", fontSize: 13, maxHeight: 220, overflowY: "auto" }}>{ggufOut}</pre> : null}
 
-        <h4 style={{ margin: "16px 0 6px" }}>3 · Hugging Face — paste a link, any GGUF or LiteRT-LM model</h4>
+        <h4 id="docktron-models-hf" style={{ margin: "16px 0 6px", scrollMarginTop: 12 }}>3 · Hugging Face — paste a link, any GGUF or LiteRT-LM model</h4>
         <Note>Paste a model page or file link (or owner/repo). Docktron lists the .gguf / .litertlm files with size, RAM warning and SHA-256, then downloads and loads your pick. Gated models: accept the licence on Hugging Face and paste a token — it is kept in the Android Keystore vault.</Note>
         <Row>
           <input style={{ ...inputStyle, flex: 1, minWidth: 220 }} value={hfLink} onChange={(e) => setHfLink(e.target.value)}
