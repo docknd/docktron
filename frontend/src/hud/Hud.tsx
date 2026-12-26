@@ -6,7 +6,7 @@ import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
 
-export const VERSION = '0.9.0';
+export const VERSION = '1.0.0';
 type Msg = { role: 'user'|'docktron'; text: string };
 type Tel = Record<string, unknown>;
 const native = () => typeof window !== 'undefined' && !!(window as unknown as {__TAURI_INTERNALS__?:unknown}).__TAURI_INTERNALS__;
