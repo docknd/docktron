@@ -69,8 +69,8 @@ export const dockTier=(label:string):DockStep['tier']=>isBanking(label)||/captch
 // Zero-secret prompts: model sees placeholders, values injected only at fill time.
 export const VAULT_PLACEHOLDERS=['{{VAULT_ALIAS}}','{{VAULT_NAME}}','{{VAULT_PASSWORD}}'] as const;
 export function injectPersona(template:string,p:Persona):string{
-  return template.replaceAll('{{VAULT_ALIAS}}',p.email).replaceAll('{{VAULT_NAME}}',p.name)
-    .replaceAll('{{VAULT_PASSWORD}}','[password stays in vault — paste it yourself]');
+  return template.split('{{VAULT_ALIAS}}').join(p.email).split('{{VAULT_NAME}}').join(p.name)
+    .split('{{VAULT_PASSWORD}}').join('[password stays in vault — paste it yourself]');
 }
 export type AliasProvider='manual'|'simplelogin'|'addy'|'catch-all';
 
