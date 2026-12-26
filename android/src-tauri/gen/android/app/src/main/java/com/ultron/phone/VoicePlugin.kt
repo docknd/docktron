@@ -117,7 +117,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             put("wakeState", WakeService.state)
             put("wakeEngine", WakeService.currentEngine)
             put("wakePaused", MicGate.wakeMustPause())
-            put("permission", getPermissionState("microphone").name.lowercase())
+            put("permission", getPermissionState("microphone")?.name?.lowercase() ?: "unknown")
             put("recogniserAvailable", SpeechRecognizer.isRecognitionAvailable(activity))
             put("offlineReady", WakeKws.isReady(activity))
             put("offlineDownloadState", WakeKws.downloadState)
