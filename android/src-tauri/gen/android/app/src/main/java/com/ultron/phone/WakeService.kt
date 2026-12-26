@@ -52,6 +52,9 @@ class WakeService : Service() {
     private var restartPending: Runnable? = null
     private var autoOffPending: Runnable? = null
     @Volatile private var kwsRunning = false
+    @Volatile private var pausedForTalk = false
+    private var errorStreak = 0
+    @Volatile private var kwsRecord: AudioRecord? = null
     private var spotter: KeywordSpotter? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -113,6 +116,8 @@ class WakeService : Service() {
             return START_NOT_STICKY
         }
         listening = true
+        pausedForTalk = false
+        instance = this
         state = "listening"
         autoOffPending?.let { main.removeCallbacks(it) }
         if (autoOffMinutes > 0) {
@@ -189,9 +194,11 @@ class WakeService : Service() {
                     main.post { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
                     return@thread
                 }
+                kwsRecord = record
                 record.startRecording()
                 val chunk = ShortArray(1_600) // 100 ms at 16 kHz
                 while (kwsRunning && listening) {
+                    if (pausedForTalk) { Thread.sleep(120); continue }
                     val n = record.read(chunk, 0, chunk.size)
                     if (n <= 0) continue
                     val samples = FloatArray(n)
@@ -243,11 +250,12 @@ class WakeService : Service() {
 
     // ------------------------------------------------------------ recognizer loop (fallback)
     private fun begin() {
-        if (!listening) return
+        if (!listening || pausedForTalk) return
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
-                if (checkHeard(results)) scheduleRestart(1_500) else scheduleRestart(300)
+                errorStreak = 0
+                if (checkHeard(results)) scheduleRestart(1_500) else scheduleRestart(1_000)
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
@@ -260,16 +268,18 @@ class WakeService : Service() {
             }
 
             override fun onError(error: Int) {
-                if (!listening) return
+                if (!listening || pausedForTalk) return
+                lastSpeechError = error
                 when (error) {
                     SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
                     SpeechRecognizer.ERROR_CLIENT,
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                        // Fresh recognizer, slower restart: rebinding too fast
-                        // makes some phones' speech service drop the connection.
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY, 10 -> {
+                        // 10 = TOO_MANY_REQUESTS: the old 300-700ms restart loop
+                        // caused it. Destroy + exponential backoff, cap 30s.
                         try { recognizer?.destroy() } catch (_: Exception) { }
                         recognizer = null
-                        scheduleRestart(1_500)
+                        errorStreak = minOf(errorStreak + 1, 5)
+                        scheduleRestart(minOf(30_000L, 2_000L shl (errorStreak - 1)))
                     }
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                         state = "unavailable"
@@ -277,7 +287,7 @@ class WakeService : Service() {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
-                    else -> scheduleRestart(700) // silence / no match: keep listening
+                    else -> scheduleRestart(2_000) // silence / no match: gentle restart
                 }
             }
 
@@ -382,6 +392,25 @@ class WakeService : Service() {
         } catch (_: Exception) { }
     }
 
+    fun pauseForTalkInternal() {
+        pausedForTalk = true
+        try { kwsRecord?.stop() } catch (_: Exception) { } // fully release mic
+        restartPending?.let { main.removeCallbacks(it) }; restartPending = null
+        main.post {
+            try { recognizer?.cancel() } catch (_: Exception) { }
+            try { recognizer?.destroy() } catch (_: Exception) { }
+            recognizer = null
+        }
+        if (state == "listening") state = "paused"
+    }
+    fun resumeAfterTalkInternal() {
+        if (!listening) return
+        pausedForTalk = false
+        errorStreak = 0
+        try { kwsRecord?.startRecording() } catch (_: Exception) { }
+        state = "listening"
+        if (engine != ENGINE_KWS) scheduleRestart(800)
+    }
     private fun stopListening() {
         listening = false
         kwsRunning = false
@@ -438,6 +467,10 @@ class WakeService : Service() {
         @Volatile var lastDetectionAt: Long = 0
         @Volatile var lastKeyword: String = ""
         /** "wake" | "assist" waiting for the app to pick up (auto-listen). */
+        @Volatile var instance: WakeService? = null
+        @Volatile var lastSpeechError: Int = 0
+        fun pauseForTalk() { instance?.pauseForTalkInternal() }
+        fun resumeAfterTalk() { instance?.resumeAfterTalkInternal() }
         @Volatile var pendingAction: String = ""
         @Volatile var pendingAt: Long = 0
     }
