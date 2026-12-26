@@ -199,21 +199,22 @@ export function activeSystemPrompt(): string {
 // Native docktronextra plugin: downloads a .gguf to the phone and runs it
 // on-device. All calls throw a clear error outside the Android app.
 export interface GgufStatus {
-  /** File names of downloaded models. */
   models: string[];
-  /** Currently loaded model name, or null. */
   loaded: string | null;
+  downloading?: string; downloadedBytes?: number; totalBytes?: number;
 }
+export interface ModelDownloadOpts { sha256?: string; token?: string }
 
 /** Download a catalogue GGUF model (or an explicit URL + file name). */
-export async function ggufDownload(entry: ModelEntry): Promise<void>;
-export async function ggufDownload(url: string, name: string): Promise<void>;
-export async function ggufDownload(entryOrUrl: ModelEntry | string, name?: string): Promise<void> {
+export async function ggufDownload(entry: ModelEntry, opts?: ModelDownloadOpts): Promise<void>;
+export async function ggufDownload(url: string, name: string, opts?: ModelDownloadOpts): Promise<void>;
+export async function ggufDownload(entryOrUrl: ModelEntry | string, name?: string | ModelDownloadOpts, opts?: ModelDownloadOpts): Promise<void> {
   const url = typeof entryOrUrl === "string" ? entryOrUrl : entryOrUrl.downloadUrl;
-  const fileName = typeof entryOrUrl === "string" ? name : entryOrUrl.fileName;
+  const fileName = typeof entryOrUrl === "string" ? (name as string) : entryOrUrl.fileName;
+  const o = (typeof name === "object" ? name : opts) ?? {};
   if (!url || !fileName) throw new Error("That catalogue entry has no GGUF download URL.");
   audit("browse", `gguf download ${fileName}`, true);
-  await nativeInvoke(`${EXTRA_PLUGIN}|ggufDownload`, { url, name: fileName });
+  await nativeInvoke(`${EXTRA_PLUGIN}|ggufDownload`, { url, name: fileName, sha256: o.sha256 ?? "", token: o.token ?? "" });
 }
 
 export async function ggufStatus(): Promise<GgufStatus> {
@@ -225,7 +226,8 @@ export async function ggufStatus(): Promise<GgufStatus> {
     .map((m) => (typeof m === "string" ? m : m.name ?? m.fileName ?? ""))
     .filter(Boolean);
   const loaded = typeof r?.loaded === "string" ? r.loaded : r?.loaded?.name ?? null;
-  return { models, loaded };
+  const x = r as unknown as Record<string, unknown>;
+  return { models, loaded, downloading: String(x?.downloading ?? ""), downloadedBytes: Number(x?.downloadedBytes ?? 0), totalBytes: Number(x?.totalBytes ?? 0) };
 }
 
 /** One on-device GGUF completion. The prompt never leaves the phone. */
@@ -240,4 +242,21 @@ export async function ggufChat(prompt: string): Promise<string> {
 export async function ggufDelete(name: string): Promise<void> {
   await nativeInvoke(`${EXTRA_PLUGIN}|ggufDelete`, { name });
   audit("local", `gguf delete ${name}`, true);
+}
+
+// ---------------------------------------------------------- LiteRT-LM any model
+export interface LitertStatus { models: string[]; selected: string; downloading?: string; downloadedBytes?: number; totalBytes?: number }
+export async function litertDownload(url: string, name: string, opts: ModelDownloadOpts = {}): Promise<void> {
+  audit("browse", `litert download ${name}`, true);
+  await nativeInvoke("plugin:docktronbrain|litertdownload", { url, name, sha256: opts.sha256 ?? "", token: opts.token ?? "" });
+}
+export async function litertStatus(): Promise<LitertStatus> {
+  const r = await nativeInvoke<LitertStatus>("plugin:docktronbrain|litertstatus");
+  return { models: r?.models ?? [], selected: r?.selected ?? "", downloading: r?.downloading ?? "", downloadedBytes: r?.downloadedBytes ?? 0, totalBytes: r?.totalBytes ?? 0 };
+}
+export async function litertSelect(name: string): Promise<void> {
+  await nativeInvoke("plugin:docktronbrain|litertselect", { name });
+}
+export async function litertDelete(name: string): Promise<void> {
+  await nativeInvoke("plugin:docktronbrain|litertdelete", { name });
 }
