@@ -54,12 +54,12 @@ jobs:
           CODE=$((2000 + GITHUB_RUN_NUMBER))
           sed -i "s/versionCode = .*/versionCode = $CODE/" android/src-tauri/gen/android/app/build.gradle.kts
           grep versionCode android/src-tauri/gen/android/app/build.gradle.kts
-      - name: Kotlin unit tests
-        working-directory: android/src-tauri/gen/android
-        run: bash ./gradlew :app:testDebugUnitTest --no-daemon
       - name: Build debug APK (aarch64)
         working-directory: android
         run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
+      - name: Kotlin unit tests
+        working-directory: android/src-tauri/gen/android
+        run: bash ./gradlew :app:testDebugUnitTest --no-daemon
       - name: Collect APK
         run: |
           mkdir -p out
