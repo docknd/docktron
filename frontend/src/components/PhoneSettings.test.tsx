@@ -6,7 +6,6 @@ vi.mock('./PhoneVision', () => ({ CAM_CSS: '', openCam: vi.fn() }));
 import { loadLink } from '../lib/phone';
 import { pageBefore, PhoneSettings, WhatsNew, type SettingsPage } from './PhoneSettings';
 import { NOTES } from '../lib/releaseNotes';
-// @ts-expect-error raw source for click-path regression
 import phoneSettingsSrc from './PhoneSettings.tsx?raw';
 
 type Props = Parameters<typeof PhoneSettings>[0];
