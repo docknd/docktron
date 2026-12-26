@@ -79,8 +79,8 @@ describe("recurring, reviews, admin, bank", () => {
     addRecurring("Stock check", "daily", "00:01", "How many left?", true);
     const due = dueRecurring(loadBiz(), new Date());
     expect(due).toHaveLength(2);
-    expect(runRecurring(due[1].id)).toContain("needs your input");
-    expect(runRecurring(due[0].id)).toContain("Approval Queue");
+    expect(runRecurring(due.find((j) => j.needsInput)!.id)).toContain("needs your input");
+    expect(runRecurring(due.find((j) => !j.needsInput)!.id)).toContain("Approval Queue");
     expect(pendingApprovals()).toHaveLength(1);
   });
   it("review replies and captions/quotes carry the brand", () => {
