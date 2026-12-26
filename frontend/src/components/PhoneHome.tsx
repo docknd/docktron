@@ -752,7 +752,7 @@ const CSS = `
 .dh-settings .ps-head{background:#072b29}
 .dh-settings .ps-card{background:rgba(255,255,255,.05)}
 .dh-settings .jv-drawer select,.dh-settings .jv-drawer label>input:not([type]),.dh-settings .jv-drawer label>input[type=password]{background:#05201e!important}
-.dh-bar{flex:none;display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:860px;margin:0 auto;border-top:1px solid rgba(46,230,168,.25);background:rgba(5,32,30,.96);padding-bottom:env(safe-area-inset-bottom)}
+.dh-bar{flex:none;display:grid;grid-template-columns:repeat(5,1fr);width:100%;max-width:860px;margin:0 auto;border-top:1px solid rgba(46,230,168,.25);background:rgba(5,32,30,.96);padding-bottom:env(safe-area-inset-bottom)}
 .dh-bar button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px 8px;border:0;background:none;color:#9fc4ba;font:600 12px inherit;cursor:pointer}
 .dh-bar button.active{color:#2ee6a8}
 .dh-bar-icon{position:relative;display:grid;place-items:center}

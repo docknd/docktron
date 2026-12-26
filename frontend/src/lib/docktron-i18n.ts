@@ -17,6 +17,7 @@ const STRINGS: Record<string, Partial<Record<DocktronLang, string>>> = {
   browser: { en: "Browser & research", ar: "المتصفح والبحث", ur: "براؤزر اور تحقیق", bn: "ব্রাউজার ও গবেষণা", es: "Navegador e investigación" },
   connectors: { en: "Connectors", ar: "الموصلات", ur: "کنیکٹرز", bn: "কানেক্টর", es: "Conectores" },
   voice: { en: "Voice & models", ar: "الصوت والنماذج", ur: "آواز اور ماڈل", bn: "ভয়েস ও মডেল", es: "Voz y modelos" },
+  business: { en: "Business" },
   life: { en: "Life admin", ar: "إدارة الحياة", ur: "زندگی کا انتظام", bn: "জীবন পরিচালনা", es: "Vida diaria" },
   offline: { en: "Offline", ar: "غير متصل", ur: "آف لائن", bn: "অফলাইন", es: "Sin conexión" },
   askFirst: { en: "Ask first", ar: "اسأل أولاً", ur: "پہلے پوچھیں", bn: "আগে জিজ্ঞাসা করুন", es: "Preguntar primero" },

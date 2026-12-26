@@ -70,10 +70,11 @@ export function Layout() {
         </main>
       </div>
       {/* Phone bottom bar: the important places, always one tap away. */}
-      <nav className="md:hidden shrink-0 relative z-10" aria-label="Main" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", borderTop: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav className="md:hidden shrink-0 relative z-10" aria-label="Main" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", borderTop: "1px solid var(--color-border)", background: "var(--color-bg-secondary)", paddingBottom: "env(safe-area-inset-bottom)" }}>
         {[
           { path: "/", label: "Chat", icon: "💬" },
           { path: "/docktron?tab=browser", label: "Browser", icon: "🌐" },
+          { path: "/docktron?tab=business", label: "Business", icon: "💼" },
           { path: "/docktron?tab=essentials", label: "Essentials", icon: "✦" },
           { path: "/settings", label: "Settings", icon: "⚙" },
         ].map((item) => (

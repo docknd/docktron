@@ -57,6 +57,7 @@ export function Sidebar() {
     { path: '/', icon: MessageSquare, label: 'Chat' },
     { path: '/docktron', icon: Bot, label: 'Docktron' },
     { path: '/docktron?tab=browser', icon: Search, label: 'Browser' },
+    { path: '/docktron?tab=business', icon: Bot, label: 'Business' },
     { path: '/docktron?tab=essentials', icon: Rocket, label: 'Essentials' },
     { path: '/docktron?tab=voice', icon: AudioLines, label: 'Voice Mode' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
