@@ -1,5 +1,16 @@
 <div align="center">
 
+## ⭐ Docktron final — v0.3.2 (v0.3.1 stable base + any-model support)
+
+The good stable build Ahmad chose, with small tweaks only. On-device models, three ways:
+
+1. **GGUF (llama.cpp)** — catalogue (SmolLM2 360M, Llama 3.2 1B, Qwen2.5 1.5B) or any `.gguf`.
+2. **LiteRT-LM** — Gemma built-in download, or any `.litertlm` model (not just Gemma).
+3. **Hugging Face paste-a-link** — Model manager → paste a repo/file link (or `owner/repo`) → Docktron lists `.gguf`/`.litertlm` files with size, RAM warning and SHA-256 → Download & use (resumable, progress, SHA verified). Gated models: accept the licence on Hugging Face and paste an HF token (kept in Android Keystore vault). Direct custom https `.gguf`/`.litertlm` links also work.
+
+Models download in-app, never bundled. Start small (SmolLM2/Qwen 0.5–1.5B GGUF) on most phones; Gemma 4 E2B LiteRT-LM needs high RAM. Previous good build: v0.3.1 release.
+
+
 <img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">
 
 # Talk to your PC or your phone. It answers. Then it does the work.
