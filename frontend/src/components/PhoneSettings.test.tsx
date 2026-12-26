@@ -6,6 +6,8 @@ vi.mock('./PhoneVision', () => ({ CAM_CSS: '', openCam: vi.fn() }));
 import { loadLink } from '../lib/phone';
 import { pageBefore, PhoneSettings, WhatsNew, type SettingsPage } from './PhoneSettings';
 import { NOTES } from '../lib/releaseNotes';
+// @ts-expect-error raw source for click-path regression
+import phoneSettingsSrc from './PhoneSettings.tsx?raw';
 
 type Props = Parameters<typeof PhoneSettings>[0];
 const settings: Props['settings'] = {
@@ -74,7 +76,7 @@ it('tells what is new after an update', () => {
 });
 
 it('model rows call onOpenModels with distinct sections (no pushState under drawer)', async () => {
-  const src = await import('fs').then(m=>m.readFileSync(new URL('./PhoneSettings.tsx', import.meta.url),'utf8'));
+  const src = phoneSettingsSrc as string;
   expect(src).not.toContain('pushState');
   for (const sec of ['models-gguf','models-litert','models-hf']) expect(src).toContain(sec);
 });
