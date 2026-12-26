@@ -267,6 +267,7 @@ export function PhoneSettings(p: Props) {
 
         {page === 'about' && (
           <>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "6px 2px" }}><DocktronCore phase="idle" size={72} theme="dot" /><span><b style={{ letterSpacing: ".35em" }}>DOCKTRON</b><br /><small>Dot Core · your assistant, on your phone</small></span></div>
             <UpdateRow s={p.updates} />
             <Card>
               <Row name="What’s new" now="What changed in each version" onClick={() => go('notes')} />

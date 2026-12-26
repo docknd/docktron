@@ -150,7 +150,7 @@ class WakeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Docktron")
             .setContentText("Listening for \u201C$phrase\u201D — tap to stop")
             .setOngoing(true)
@@ -375,7 +375,7 @@ class WakeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(this, ALERT_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Docktron heard you")
             .setContentText("\u201C$heard\u201D")
             .setAutoCancel(true)

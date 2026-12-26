@@ -106,7 +106,7 @@ class BubbleService : Service() {
             val notification = Notification.Builder(this, CHANNEL)
                 .setContentTitle("${assistantName()} bubble is on")
                 .setContentText("Tap the floating D to chat. Long-press it to hide.")
-                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build()
