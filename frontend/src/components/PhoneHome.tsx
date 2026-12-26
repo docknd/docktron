@@ -48,7 +48,7 @@ import { NOTES } from "../lib/releaseNotes";
 import { COMMAND_CATALOG, parseOfflineRoute, pendingChips } from "../lib/docktron-offline";
 import { DocktronCore } from "./DocktronCore";
 import { useLayoutMode } from "../lib/docktron-layout";
-import { micStatus, micTest, openMicSettings } from "../lib/docktron-voice";
+import { micStatus, micTest, openMicSettings, type MicStatus } from "../lib/docktron-voice";
 
 /** Android's back button closes the top layer before leaving the app. */
 export function useBack(open: boolean, closeTop: () => void) {
@@ -697,15 +697,14 @@ function SelfTest(p: {
   onAsk: (text: string) => void;
 }) {
   const [items, setItems] = useState<Item[] | null>(null);
-  const [mic, setMic] = useState<{ ownerStatus: string; wakeState: string; wakeEngine: string; permission: string; offlineReady: boolean } | null>(null);
+  const [mic, setMic] = useState<MicStatus | null>(null);
   const [micResult, setMicResult] = useState("");
   const [micBusy, setMicBusy] = useState(false);
   useEffect(() => { void micStatus().then(setMic).catch(() => setMic(null)); }, []);
   const runMicTest = async () => {
     setMicBusy(true); setMicResult("Listening — say something…");
     try {
-      const heard = await micTest();
-      setMicResult(heard ? `✓ Heard: “${heard}”` : "Heard nothing that time — tap Mic test and speak straight away.");
+      setMicResult(await micTest());
     } catch (e) {
       setMicResult(e instanceof Error ? e.message : String(e));
     } finally {
@@ -752,7 +751,7 @@ function SelfTest(p: {
       { group: "Chat & brain", name: "HUD home: tap the core (phone) / BIG LAYER (wide)", verdict: yes, detail: "Narrow: one animated core, tap to talk, reply line, glass composer, dock icons, swipe up for features, chat as a drawer. Wide (600+): core + greeting left, live browser centre, approval/brief/wake/models cards right, composer bottom. Switches live on rotation or folding.", open: () => go("chat") },
       { group: "v0.7 — offline commands", name: "Microphone & speech recognition (error-10 fix)", verdict: mic ? yes : part, detail: mic ? `One microphone owner at a time (${mic.ownerStatus}); wake ${mic.wakeState} via ${mic.wakeEngine} pauses while you talk; permission ${mic.permission}; offline speech ${mic.offlineReady ? "ready" : "needs the small model download in Voice & models"}. Use the Mic test at the top of this screen.` : "Mic status needs the Android app. The fix: single owner, wake pauses for push-to-talk, backoff, plain-English errors, offline speech fallback.", open: () => go("essentials", "voice") },
       ...COMMAND_CATALOG.map((c) => ({
-        group: c.group, name: `${c.name} — tap to try: “${c.example}”`,
+        group: c.group, name: `${c.label} — tap to try: “${c.example}”`,
         verdict: (c.verdict === "yes" ? yes : part) as SelfTestVerdict,
         detail: c.detail, open: () => p.onAsk(c.example),
       })),
@@ -813,7 +812,7 @@ function SelfTest(p: {
       // v0.6.0 speed + small-model tiers
       { group: "v0.6 — speed & models", name: "Cold start (estimate)", verdict: coldMs > 0 ? yes : part, detail: coldMs > 0 ? `About ${(coldMs / 1000).toFixed(1)}s from app code starting to first screen on the last launch. Heavy panels now load only when opened. Tap to open Chat.` : "Measured on the next cold launch; heavy panels now load only when opened.", open: () => go("chat") },
       { group: "v0.6 — speed & models", name: "App size on this phone", verdict: device?.appBytes ? yes : part, detail: device?.appBytes ? `Installed app file is ${formatBytes(device.appBytes)} (native code stripped and optimised in v0.6.0). Models are separate downloads you can delete.` : "App size is reported by the Android app; models are separate deletable downloads.", open: () => go("essentials", "voice") },
-      { group: "v0.6 — speed & models", name: "Device RAM + recommended model", verdict: device?.ramGb ? yes : part, detail: device?.ramGb ? `This phone: about ${device.ramGb.toFixed(1)} GB RAM. Recommended first: ${rec.name} (${rec.tierLabel}). Every model shows Fits your phone / Might be slow / Too big before download.` : "RAM could not be read here — set it by hand in the model manager; the Recommended tier is the safe default.", open: () => go("essentials", "voice") },
+      { group: "v0.6 — speed & models", name: "Device RAM + recommended model", verdict: device?.ramGb ? yes : part, detail: device?.ramGb ? `This phone: about ${device.ramGb.toFixed(1)} GB RAM. Recommended first: ${rec.label} (${rec.tierLabel}). Every model shows Fits your phone / Might be slow / Too big before download.` : "RAM could not be read here — set it by hand in the model manager; the Recommended tier is the safe default.", open: () => go("essentials", "voice") },
       { group: "v0.6 — speed & models", name: "Small-model tiers (SmolLM2 / Qwen 0.5B / Qwen 1.5B)", verdict: p.ggufModels.length ? yes : part, detail: p.ggufModels.length ? `Downloaded: ${p.ggufModels.join(", ")}. Chat answers offline; delete or hot-swap in the model manager.` : "None downloaded yet — Brain setup suggests the tier for this phone first, with size + RAM shown before download.", open: p.onBrain },
       { group: "v0.6 — speed & models", name: "Gemma flagship (optional, 8 GB+)", verdict: p.gemma?.state === "ready" ? yes : part, detail: p.gemma?.state === "ready" ? "Gemma downloaded and ready." : "Optional only, with a clear warning before its big download. The small tiers are the default.", open: () => go("essentials", "voice") },
       { group: "v0.6 — speed & models", name: "Crash / out-of-memory fallback", verdict: yes, detail: "If a model fails, Docktron tries the smallest downloaded model, then instant commands, explains in plain words and logs it under Essentials, Last error.", open: () => go("essentials", "essentials") },
