@@ -56,7 +56,7 @@ jobs:
         run: ../frontend/node_modules/.bin/tauri android build --apk --debug --target aarch64
       - name: Kotlin unit tests (after Tauri generates its gradle files) (offline rules, Pilot, voice, updates)
         working-directory: android/src-tauri/gen/android
-        run: bash gradlew testDebugUnitTest --tests 'com.docknd.docktron.*'
+        run: bash gradlew :app:testDebugUnitTest --tests 'com.docknd.docktron.*'
       - name: Collect APK
         run: |
           mkdir -p out
