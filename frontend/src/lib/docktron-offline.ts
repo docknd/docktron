@@ -143,7 +143,7 @@ export function offlineRefusal(text: string): string | null {
 export function scrubVisibleText(text: string): string {
   return scrubSecrets(text)
     .replace(/\b\d(?:[ -]?\d){3,9}\b/g, (m) => (m.replace(/\D/g, "").length >= 4 ? "[hidden]" : m))
-    .replace(/(password|passcode|pin|otp|code|secret)\s*[:=]?\s*\S+/gi, "$1 [hidden]");
+    .replace(/\b(password|passcode|pin|otp|code|secret)\b(?:\s*[:=]\s*|\s+)\S+/gi, "$1 [hidden]");
 }
 
 // -------------------------------------------------------------------- parse
