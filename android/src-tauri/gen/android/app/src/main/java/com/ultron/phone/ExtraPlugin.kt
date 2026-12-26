@@ -353,8 +353,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
     fun ggufDownload(invoke: Invoke) {
         val args = invoke.parseArgs(GgufDownloadArgs::class.java)
         val name = safeModelName(args.name) ?: return invoke.reject("Model needs a name")
-        val uri = Uri.parse(args.url)
-        if (uri.scheme != "https" && uri.scheme != "http") {
+        if (!ModelDownloadRules.isHttpsUrl(args.url)) {
             return invoke.reject("Model address must start with https://")
         }
         ggufWork.execute {
@@ -368,7 +367,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
                 conn.instanceFollowRedirects = true
                 conn.setRequestProperty("User-Agent", "Docktron")
                 // HF token only ever goes to huggingface.co itself.
-                if (args.token.isNotBlank() && conn.url.host.endsWith("huggingface.co"))
+                if (args.token.isNotBlank() && ModelDownloadRules.maySendHuggingFaceToken(conn.url))
                     conn.setRequestProperty("Authorization", "Bearer ${args.token}")
                 if (dlBytes > 0) conn.setRequestProperty("Range", "bytes=$dlBytes-")
                 val code = conn.responseCode

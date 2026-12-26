@@ -312,7 +312,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(LitertDownloadArgs::class.java)
         val name = File(args.name.trim()).name
         if (!name.endsWith(".litertlm", ignoreCase = true)) return invoke.reject("LiteRT-LM model file must end in .litertlm")
-        if (!args.url.startsWith("https://")) return invoke.reject("Model address must start with https://")
+        if (!ModelDownloadRules.isHttpsUrl(args.url)) return invoke.reject("Model address must start with https://")
         work.execute {
             val target = File(litertDir, name); val part = File(litertDir, "$name.part")
             var conn: HttpURLConnection? = null
@@ -321,7 +321,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 conn = URL(args.url).openConnection() as HttpURLConnection
                 conn.connectTimeout = 20_000; conn.readTimeout = 120_000; conn.instanceFollowRedirects = true
                 conn.setRequestProperty("User-Agent", "Docktron")
-                if (args.token.isNotBlank() && conn.url.host.endsWith("huggingface.co"))
+                if (args.token.isNotBlank() && ModelDownloadRules.maySendHuggingFaceToken(conn.url))
                     conn.setRequestProperty("Authorization", "Bearer ${args.token}")
                 if (dlBytes > 0) conn.setRequestProperty("Range", "bytes=$dlBytes-")
                 val code = conn.responseCode
