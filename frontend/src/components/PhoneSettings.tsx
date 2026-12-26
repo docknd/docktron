@@ -41,18 +41,17 @@ const LANGS: Record<Settings['lang'], string> = {
 };
 type LookId = Settings['orb'] | 'humanoid';
 const LOOKS: [LookId, string, string][] = [
-  ['neural', 'Neural orb', 'The red orb that reacts to everything. Docktron’s own'],
-  ['classic', 'Web orb', 'A glowing web. Lighter, for older phones'],
-  ['humanoid', 'Humanoid', 'The hologram, full screen'],
+  ['neural', 'Docktron chat', 'Clean chat-first home in Docktron teal, mint and violet'],
+  ['classic', 'Docktron chat (light)', 'The same chat home, lighter graphics for older phones'],
 ];
 const lookOf = (s: Settings): LookId => (s.look === 'humanoid' ? 'humanoid' : s.orb);
 const HELP: [title: string, text: string, say?: string][] = [
-  ['Talk to it', 'Tap the orb and speak, or type below.', 'What’s the weather in Pune?'],
+  ['Talk to it', 'Tap the mic and speak, or type below.', 'What’s the weather today?'],
   ['Quick commands', 'Alarms, timers, music, volume, calls and opening apps work at once, without an AI key.', 'Set a timer for 10 minutes'],
   ['Show it something', 'Tap the camera, point it at a menu, a plant or a page, and ask.', 'Translate this'],
   ['Let it use your apps', 'Tap the crosshair and say the task. Pilot asks before it posts, sends, buys or deletes, and STOP ends it.', 'Open the calculator and work out 5 plus 4'],
   ['Memory', 'It keeps what you tell it on this phone.', 'Remember that I park on level 3'],
-  ['Change the look', 'Tap the figure at the top, or say it.', 'Humanoid mode'],
+  ['Change the name', 'Say “call yourself …” and the home screen uses it straight away.', 'Call yourself Zed'],
   ['With your PC', 'When it’s linked, your PC gets the commands. Add “on my phone” to do them here.', 'Set an alarm for 7 on my phone'],
 ];
 
@@ -235,7 +234,7 @@ export function PhoneSettings(p: Props) {
                 ))}
               </Card>
             </fieldset>
-            <p className="jv-hint">Docktron opens with this one. Say “humanoid mode” or “orb mode”, or tap the figure at the top, to change it for now.</p>
+            <p className="jv-hint">Docktron opens on the chat home. Browser, Essentials and Settings are always in the bottom bar.</p>
             <fieldset>
               <legend>Colour <output>{p.accents[s.accent].label}</output></legend>
               <div className="jv-swatches">
@@ -367,12 +366,12 @@ function Reset({ onReset }: { onReset: () => void }) {
 
 const CSS = `
 .jv-phone .jv-drawer.ps{position:fixed;inset:0;z-index:10;display:block;color-scheme:dark;padding-top:0;animation:ps-in .22s cubic-bezier(.2,.8,.2,1)}
-.ps-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;max-width:640px;margin:0 auto;padding:max(env(safe-area-inset-top),36px) 0 14px;background:#0d0404}
+.ps-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;max-width:640px;margin:0 auto;padding:max(env(safe-area-inset-top),36px) 0 14px;background:#072b29}
 .ps-head .ph-ico{flex:none;margin-left:-10px}
 .jv-phone .ps-head h2{flex:1;min-width:0;line-height:1.15;outline:none;overflow-wrap:anywhere}
 .ps-page{display:flex;flex-direction:column;gap:22px;max-width:640px;margin:0 auto;padding-top:6px;animation:ps-in .22s cubic-bezier(.2,.8,.2,1)}
 @keyframes ps-in{from{opacity:0;transform:translateX(24px)}}
-.ps-card{overflow:hidden;border:1px solid var(--edge);border-radius:24px;background:#1d0b0b}
+.ps-card{overflow:hidden;border:1px solid var(--edge);border-radius:24px;background:#0b3b39}
 .ps-card>*+*{border-top:1px solid var(--edge)}
 .jv-phone .jv-drawer .ps-row{display:flex;flex-direction:row;align-items:center;gap:18px;width:100%;min-height:72px;padding:12px 18px;border-width:0;background:none;color:var(--text);text-align:left;font:400 16px/1.35 "Geist Variable",sans-serif}
 .ps-card>.ps-row+.ps-row{border-top:1px solid var(--edge)!important}

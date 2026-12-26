@@ -15,12 +15,12 @@ import { useSupporter } from '../lib/early';
 import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
 import { DocktronTour, VOICE } from '../components/DocktronTour';
-import { PhoneHud, useBack, type Sheet } from '../components/PhoneHud';
+import { PhoneHome, useBack, type HomeTab } from '../components/PhoneHome';
 import { notesSeen, unseenNotes, type Notes } from '../lib/releaseNotes';
 import { PhoneSettings, pageBefore, WhatsNew, type SettingsPage } from '../components/PhoneSettings';
 import { UpdateSheet, useUpdate } from '../components/PhoneUpdate';
 import { LinkQr, PhoneScan } from '../components/PhoneLink';
-import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
+import type { SetupStep } from '../components/PhoneSetup';
 import { answer, cloudNames, forgetPcKeys, gemmaState, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
@@ -33,6 +33,9 @@ import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type BrainErrorDetail, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 import { ErrorReportPanel } from '../components/ErrorReportPanel';
 import { getVoiceSettings, wakePending } from '../lib/docktron-voice';
+import { failureExplanation, localReply } from '../lib/docktron-home';
+import { parseInstant } from '../lib/docktron-instant';
+import { getAssistantName } from '../lib/docktron-safety';
 import type { ErrorReportInput } from '../lib/errorReport';
 
 /**
@@ -46,10 +49,10 @@ import type { ErrorReportInput } from '../lib/errorReport';
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Look = 'orb' | 'humanoid';
-type Line = { role: 'user' | 'docktron' | 'system'; text: string; meta?: string };
+type Line = { role: 'user' | 'docktron' | 'system'; text: string; meta?: string; fix?: boolean };
 
 const ACCENTS = {
-  docktron: { label: 'Docktron red', c: '#ff2a1f' },
+  docktron: { label: 'Docktron teal', c: '#2ee6a8' },
   neon: { label: 'Neon blue', c: '#2f9bff' },
   arc: { label: 'Arc cyan', c: '#3ee6ff' },
   crimson: { label: 'Crimson', c: '#ff4d5e' },
@@ -293,9 +296,7 @@ export function AssistantPage() {
   );
   const tourRef = useRef(tour);
   // Phone, first run: choose what answers. Asked again only when nothing can.
-  const [setup, setSetup] = useState<SetupStep | null>(() =>
-    onPhone() && !localStorage.getItem('docktron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
-  );
+  const [setup, setSetup] = useState<SetupStep | null>(null); // brain wizard lives in PhoneHome now
   const [local, setLocal] = useState(false); // Gemma, on this phone, is answering
   const closeSetup = () => (localStorage.setItem('docktron.setup', '1'), setSetup(null));
   // A thank-you note each time Docktron starts (a new window); one click closes it.
@@ -338,7 +339,11 @@ export function AssistantPage() {
   const camRef = useRef(cam);
   camRef.current = cam;
   const [scan, setScan] = useState(false); // reading the PC's link code
-  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [sheet, setSheet] = useState<'chat' | 'activity' | 'pc' | null>(null);
+  const [homeTab, setHomeTab] = useState<HomeTab>('chat');
+  const [brainSignal, setBrainSignal] = useState(0);
+  const [sectionSignal, setSectionSignal] = useState<{ section: string; nonce: number } | null>(null);
+  const pendingImageRef = useRef<string | null>(null);
   // Phone: something covers the whole screen, so the orb or humanoid behind it stops drawing (GPU, battery).
   const covered = onPhone() && (vision || scan || showSettings || !!setup);
   const coveredRef = useRef(covered);
@@ -650,8 +655,8 @@ export function AssistantPage() {
   const [headReady, setHeadReady] = useState(false);
   const [orbRun, setOrbRun] = useState(0); // counts new starts after the graphics were lost
   const headKept = useRef(false);
-  headKept.current = look === 'humanoid' || (onPhone() && headKept.current);
-  const shown = onPhone() ? shownLook(look, headReady, vision) : look;
+  headKept.current = !onPhone() && look === 'humanoid';
+  const shown = onPhone() ? 'orb' : look;
   const lookRef = useRef<Look>('orb');
   lookRef.current = shown;
   const setLook = (v: Look) => {
@@ -1020,6 +1025,24 @@ export function AssistantPage() {
       setErrorReport(null);
       go('thinking');
       say({ role: 'user', text });
+      // Instant commands and local replies first: they work with no brain,
+      // offline, and never wait for a model (v0.4.0 Phase 1).
+      if (onPhone()) {
+        const instant = parseInstant(text);
+        const local = instant.handled ? instant.reply : localReply(text, getAssistantName());
+        if (local) {
+          if (instant.handled && instant.navigate) {
+            const tab = new URLSearchParams(instant.navigate.split('?')[1] ?? '').get('tab') ?? '';
+            setSectionSignal({ section: tab, nonce: Date.now() });
+          }
+          say({ role: 'docktron', text: local });
+          go('speaking');
+          await playBrowser(local, runId);
+          if (runId !== runIdRef.current) return;
+          abortRef.current = null;
+          return resume();
+        }
+      }
       if (LEARN_VOICE.test(text)) setTour(VOICE);
 
       const view = onPhone() ? cameraCommand(text, camRef.current) : null;
@@ -1045,7 +1068,7 @@ export function AssistantPage() {
           return go('idle');
         }
       }
-      const newLook = onPhone() && !task ? lookCommand(text) : null;
+      const newLook = !onPhone() && !task ? lookCommand(text) : null;
       if (newLook) setLook(newLook);
       const routine = onPhone() && !task && !newLook ? await routineCommand(text, () => runId === runIdRef.current) : null;
       const command = onPhone() && !task && !newLook && !routine ? parseCommand(text, isSynced()) : null;
@@ -1125,7 +1148,8 @@ export function AssistantPage() {
         });
       };
 
-      let image = (visionRef.current && visionFrame.grab()) || null; // what the camera sees now
+      let image = pendingImageRef.current || (visionRef.current && visionFrame.grab()) || null; // attached photo, else what the camera sees now
+      pendingImageRef.current = null;
       // A phone's camera takes a moment to start: wait for it rather than answer without looking.
       for (let i = 0; i < 50 && !image && onPhone() && visionRef.current; i++) {
         await new Promise((r) => setTimeout(r, 200));
@@ -1164,8 +1188,7 @@ export function AssistantPage() {
       if (runId !== runIdRef.current) return;
       if (!isSynced() && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'I need a brain first: link your PC, add a free AI key, or use Gemma on this phone.' });
-        setSetup('start');
+        say({ role: 'system', fix: true, text: failureExplanation(['I have no brain to answer with yet.']) });
         abortRef.current = null;
         return resume();
       }
@@ -1294,7 +1317,7 @@ export function AssistantPage() {
       }
       if (image && reasons.length && !loadLink().google) reasons.push('A free Google key helps with photos: Settings, AI and keys.');
       if (alone.length && !full)
-        setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
+        setLog((l) => [...l.slice(0, -1), { role: 'system', fix: true, text: failureExplanation(reasons) }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
         // An empty answer means the server heard Docktron's own voice (from this or the
         // desktop app) and dropped it: take the misheard line back out, quietly.
@@ -1537,7 +1560,8 @@ export function AssistantPage() {
     return () => window.clearInterval(t);
   }, []);
 
-  const ask = (t: string) => {
+  const ask = (t: string, image?: string) => {
+    if (image) pendingImageRef.current = image;
     interrupt();
     void stopRecorder();
     void respond(t);
@@ -1572,8 +1596,8 @@ export function AssistantPage() {
   const showNews = !!news && quiet && !updates.open;
   const closeNews = () => (notesSeen(updates.mine), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (updates.open || showNews || !!pilotCard || support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    updates.open ? updates.close() : showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && (updates.open || showNews || !!pilotCard || support || vision || scan || homeTab !== 'chat'), () =>
+    updates.open ? updates.close() : showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : vision ? setVision(false) : homeTab === 'settings' && settingsPage !== 'menu' ? goSettings(pageBefore(settingsPage)) : setHomeTab('chat'),
   );
 
   useEffect(() => {
@@ -1667,7 +1691,8 @@ export function AssistantPage() {
 
   // ------------------------------------------------------- VAD + spectrum loop
   useEffect(() => {
-    const canvas = canvasRef.current!;
+    const canvas = canvasRef.current;
+    if (!canvas) return; // phone chat home has no orb canvas
     // The v3 neural orb needs WebGL2; without it (or if chosen in Settings) the classic web is drawn.
     const orb = settingsRef.current.orb === 'neural' ? NeuralOrb.create(canvas) : null;
     const g = orb ? null : canvas.getContext('2d');
@@ -1834,75 +1859,63 @@ export function AssistantPage() {
       <style>{CSS}</style>
       <div className="jv-grid" aria-hidden />
       {/* Credit on every launch and in every screen recording */}
-      <div className="jv-splash" aria-hidden>
+      {!onPhone() && (<div className="jv-splash" aria-hidden>
         <div className="jv-brand">D·O·C·K·T·R·O·N</div>
         <div className="jv-sub">Docktron · by docknd</div>
-      </div>
+      </div>)}
 
       {onPhone() ? (
-        <PhoneHud
+        <PhoneHome
+          tab={homeTab}
+          onTab={setHomeTab}
           phase={phase}
-          linked={link === 'synced'}
-          local={local}
           log={log}
           heard={heardLive}
-          callMe={settings.callMe}
-          look={look}
+          linked={link === 'synced'}
+          link={phoneLink}
+          onSaveLink={savePhoneLink}
+          onScan={() => (setVision(false), setScan(true))}
+          updateAvailable={!!updates.update}
+          draft={draft}
+          onDraft={setDraft}
+          onAsk={ask}
+          onCore={onCore}
           vision={vision}
+          onVision={() => setVision((v) => !v)}
           pilot={flying}
-          pilotCard={pilotCard}
           onPilot={tapPilot}
+          pilotCard={pilotCard}
           onPilotCard={(next) => {
             setPilotCard(null);
             if (next === 'start') setFlying(true);
-            
           }}
-          draft={draft}
-          sheet={sheet}
-          onSheet={setSheet}
-          waking={look === 'humanoid' && !headReady && !vision}
-          update={!!updates.update}
-          onLook={() => setLook(look === 'orb' ? 'humanoid' : 'orb')}
-          onVision={() => setVision((v) => !v)}
-          onSettings={() => (setSettingsPage('menu'), setShowSettings(true))}
-          onCore={onCore}
-          onDraft={setDraft}
-          onAsk={ask}
-          orb={<canvas key={`${settings.orb}${orbRun}`} ref={canvasRef} className="jv-canvas" />}
-          activity={
-            stats?.actions?.length ? (
-              <ol className="jv-feed">
-                {stats.actions.map((a) => (
-                  <li key={a.ts}>
-                    <b>{a.tool.replace(/_/g, ' ')}</b>
-                    <time>{ago(a.ts)}</time>
-                    <span>{a.result.replace(/^UNTRUSTED DATA from ([^:]+):.*/s, '$1')}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="ph-empty">{link === 'synced' ? 'Nothing yet. Ask me to do something on your PC.' : 'Link your PC in Settings to see what Docktron does there.'}</p>
-            )
-          }
-          pc={
-            stats && link === 'synced' ? (
-              <>
-                <div className="jv-meters">
-                  <Meter label="Processor" pct={stats.cpu} value={`${Math.round(stats.cpu)}%`} spark={cpuHist} />
-                  <Meter label="Memory" pct={(100 * stats.ram_used) / stats.ram_total} value={`${stats.ram_used} / ${stats.ram_total} GB`} />
-                  {stats.gpu && <Meter label="Graphics" pct={stats.gpu.util} value={`${Math.round(stats.gpu.util)}%`} />}
-                </div>
-                <dl>
-                  <dt>Brain</dt>
-                  <dd>{stats.model ? stats.model.split('/').pop() : 'Cloud'}</dd>
-                  <dt>Running for</dt>
-                  <dd>{uptime(stats.uptime_s)}</dd>
-                </dl>
-              </>
-            ) : (
-              <p className="ph-empty">Link your PC in Settings to see how it’s doing.</p>
-            )
-          }
+          brainSignal={brainSignal}
+          sectionSignal={sectionSignal}
+          settings={(
+            <PhoneSettings
+              page={settingsPage}
+              onPage={(page) => (page ? setSettingsPage(page) : setHomeTab('chat'))}
+              settings={settings}
+              update={update}
+              onReset={() => (update(DEFAULTS), setLook(DEFAULTS.look))}
+              onLook={(l, orb) => (update({ look: l, orb }), setLook(l))}
+              accents={ACCENTS}
+              pcVoices={KOKORO_VOICES}
+              phoneVoices={voices}
+              link={phoneLink}
+              linked={link === 'synced'}
+              onLink={setPhoneLink}
+              onSave={savePhoneLink}
+              onScan={() => (setVision(false), setScan(true))}
+              onForget={() => (forgetPcKeys(), savePhoneLink({ ...phoneLink, address: '', key: '', standalone: true, paid: '' }))}
+              adhd={adhd}
+              onAdhd={toggleAdhd}
+              supporter={supporter}
+              onKey={addKey}
+              onSupport={() => setSupport(true)}
+              updates={updates}
+            />
+          )}
         />
       ) : (
       <>
@@ -2267,7 +2280,6 @@ export function AssistantPage() {
       )}
 
       {tour !== null && <DocktronTour key={tour} start={tour} onClose={closeTour} />}
-      {setup && <PhoneSetup step={setup} onStep={setSetup} link={phoneLink} onSave={savePhoneLink} onScan={() => (setVision(false), setScan(true))} onClose={closeSetup} />}
       {scan && (
         <PhoneScan
           onExit={() => setScan(false)}
@@ -2276,31 +2288,6 @@ export function AssistantPage() {
             savePhoneLink({ ...phoneLink, ...l, standalone: false });
             if (setup) closeSetup();
           }}
-        />
-      )}
-      {showSettings && onPhone() && (
-        <PhoneSettings
-          page={settingsPage}
-          onPage={goSettings}
-          settings={settings}
-          update={update}
-          onReset={() => (update(DEFAULTS), setLook(DEFAULTS.look))}
-          onLook={(l, orb) => (update({ look: l, orb }), setLook(l))}
-          accents={ACCENTS}
-          pcVoices={KOKORO_VOICES}
-          phoneVoices={voices}
-          link={phoneLink}
-          linked={link === 'synced'}
-          onLink={setPhoneLink}
-          onSave={savePhoneLink}
-          onScan={() => (setVision(false), setScan(true))}
-          onForget={() => (forgetPcKeys(), savePhoneLink({ ...phoneLink, address: '', key: '', standalone: true, paid: '' }))}
-          adhd={adhd}
-          onAdhd={toggleAdhd}
-          supporter={supporter}
-          onKey={addKey}
-          onSupport={() => (setShowSettings(false), setSupport(true))}
-          updates={updates}
         />
       )}
       {showSettings && !onPhone() && (

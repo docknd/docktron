@@ -53,7 +53,7 @@ export function EssentialsPanel() {
   return (
     <Grid>
       <Section title="Welcome — set up Docktron" hint="One minute, no code. You can change everything later.">
-        <Note>New in 0.3.0: 🫧 bubble mini-chat over any app · 🧩 home-screen widget · 🎙️ opt-in wake word · ⏰ exact reminders · 🧠 GGUF on-device models · 🔍 free job search and news presets (no key) · 📄 PDF/Word document import. Every one has a card at the top of this page — tap a card, land on the feature.</Note>
+        <Note>New in 0.4.0: clean chat-first home · brain setup wizard with a Test button · instant commands with no brain · self-test for every feature. Everything from earlier versions is still here — tap a card above, land on the feature.</Note>
         {step === 0 && (<>
           <Note>1 of 3 — What should your assistant be called?</Note>
           <Row><input style={{ ...inputStyle, flex: 1 }} value={name} onChange={(e) => setName(e.target.value)} />
@@ -94,7 +94,7 @@ export function EssentialsPanel() {
             localStorage.setItem("docktron.autoUpdate", e.target.checked ? "on" : "off");
           }} /> Check automatically on launch (skipped in Offline mode)</label>
         </Row>
-        <Note>Manual check: Settings → About and help → Check for updates. Current version: {NOTES[0]?.version} (0.3.0).</Note>
+        <Note>Manual check: Settings → About and help → Check for updates. Current version: {NOTES[0]?.version}.</Note>
         <Note>Battery: for reminders and briefs to arrive on time, allow Docktron in Android Settings → Apps → Docktron → Battery → Unrestricted. Android may still delay background work — Docktron never promises exact times.</Note>
       </Section>
 
@@ -140,7 +140,7 @@ export function EssentialsPanel() {
       </Section>
 
       <Section title="About & licences" hint="Docktron by docknd — your phone-only assistant.">
-        <Note>Docktron {NOTES[0]?.version} — version 0.3.0. Built for Ahmad: no cloud account, approvals before send/buy/post/delete, banking and password apps always refused. Keys are kept in the Android Keystore vault on this phone.</Note>
+        <Note>Docktron {NOTES[0]?.version}. Built for Ahmad: no cloud account, approvals before send/buy/post/delete, banking and password apps always refused. Keys are kept in the Android Keystore vault on this phone.</Note>
         <Note>Licences: Docktron includes open-source software under the Apache License 2.0 (full text in the repository LICENSE/NOTICE files) and Pilot screen-control code credited to OpenPhoneUse under the MIT License. Those credits are legal requirements, kept here and in the repo — the app itself is Docktron.</Note>
         <h4 style={{ margin: "12px 0 6px" }}>What's new</h4>
         {NOTES.slice(0, 3).map((n) => (

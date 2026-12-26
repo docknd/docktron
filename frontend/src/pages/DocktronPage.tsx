@@ -63,7 +63,7 @@ export function DocktronPage() {
       <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "baseline", marginBottom: 14 }}>
         <h2 style={{ margin: 0, fontSize: 22 }}>{getAssistantName()}</h2>
         <span style={{ fontSize: 13, opacity: 0.8 }}>
-          {t("docktron", lang)} · v0.3.0 · mode: {getMode()} · phone-first, no cloud account
+          {t("docktron", lang)} · v0.4.0 · mode: {getMode()} · phone-first, no cloud account
         </span>
       </header>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 16 }}>
