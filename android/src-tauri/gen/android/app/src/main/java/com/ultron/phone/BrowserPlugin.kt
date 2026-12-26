@@ -427,7 +427,10 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         "(function(){var el=document.querySelector('[data-docktron-ref=\"" + ref + "\"]');" +
         "if(!el)return JSON.stringify({ok:false,error:'ref not found - take a fresh snapshot'});" +
         "el.scrollIntoView({block:'center'});var label=(el.innerText||el.value||el.getAttribute('aria-label')||'').trim().slice(0,120);" +
-        "el.click();return JSON.stringify({ok:true,label:label,href:el.href||'',url:location.href});})()"
+        "el.style.outline='4px solid #2ee6a8';el.style.outlineOffset='2px';" +
+        "el.style.boxShadow='0 0 0 6px rgba(124,92,255,.55)';" +
+        "setTimeout(function(){el.click();},550);" +
+        "return JSON.stringify({ok:true,label:label,href:el.href||'',url:location.href});})()"
 
     private fun fillJs(ref: String, value: String): String {
         val v = JSONObject.quote(value)
@@ -436,7 +439,10 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         "var meta=((el.type||'')+' '+(el.name||'')+' '+(el.id||'')+' '+(el.autocomplete||'')+' '+(el.placeholder||'')).toLowerCase();" +
         "if(el.type==='password'||/cc-|card|cvv|cvc|otp|one-time|password|passwd|pin\\b/.test(meta))" +
         "return JSON.stringify({ok:false,error:'refused: password/card/code fields are never filled by Docktron'});" +
-        "el.scrollIntoView({block:'center'});el.focus();" +
+        "el.scrollIntoView({block:'center'});" +
+        "el.style.outline='4px solid #2ee6a8';el.style.outlineOffset='2px';" +
+        "el.style.boxShadow='0 0 0 6px rgba(124,92,255,.55)';" +
+        "setTimeout(function(){el.style.outline='';el.style.boxShadow='';},2600);el.focus();" +
         "if(el.tagName==='SELECT'){el.value=" + v + ";}" +
         "else if(el.type==='checkbox'||el.type==='radio'){el.checked=(" + v + "==='true'||" + v + "==='on');}" +
         "else{var proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;" +
@@ -448,6 +454,20 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private companion object {
+        val HIGHLIGHT_ALL_JS = """
+(function(){
+  var nodes=document.querySelectorAll('[data-docktron-ref]');
+  for(var i=0;i<nodes.length&&i<80;i++){
+    var el=nodes[i];el.dataset.docktronOldOutline=el.style.outline||'';
+    el.style.outline='3px solid rgba(46,230,168,.9)';el.style.outlineOffset='1px';
+  }
+  setTimeout(function(){
+    var all=document.querySelectorAll('[data-docktron-ref]');
+    for(var j=0;j<all.length;j++)all[j].style.outline=all[j].dataset.docktronOldOutline||'';
+  },1800);
+  return 'ok';
+})()
+""".trimIndent()
         val SNAPSHOT_JS = """
 (function(){
   var n=0;
