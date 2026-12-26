@@ -45,7 +45,7 @@ export function parseBrowserIntent(raw: string): BrowserIntent | null {
   if (!text) return null;
   const lower = text.toLowerCase();
 
-  const open = lower.match(/^(?:please )?(?:open|go to|visit|browse to|take me to)\s+(.+)$/);
+  const open = text.match(/^(?:please )?(?:open|go to|visit|browse to|take me to)\s+(.+)$/i);
   if (open) {
     const target = open[1].replace(/[?.!]+$/, "");
     const domain = target.match(DOMAIN);
@@ -56,8 +56,8 @@ export function parseBrowserIntent(raw: string): BrowserIntent | null {
     return { kind: "task", task: text };
   }
 
-  const search = lower.match(
-    /^(?:please )?(?:search(?: the web| online| for)?|google|look up|find online|browse for)\s+(.+)$/,
+  const search = text.match(
+    /^(?:please )?(?:search(?: the web| online| for)?|google|look up|find online|browse for)\s+(.+)$/i,
   );
   if (search) return { kind: "search", task: text, query: search[1].replace(/[?.!]+$/, "") };
 
