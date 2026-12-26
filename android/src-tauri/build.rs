@@ -34,8 +34,8 @@ fn main() {
             .plugin("docktronupdate", plugin(&["state", "get", "install"]))
             .plugin("docktronbubble", plugin(&["state", "show", "hide", "allow"]))
             .plugin("docktronnotify", plugin(&["state", "allow", "list", "clear"]))
-            .plugin("docktronbrowser", plugin(&["open", "navigate", "show", "close", "stop", "state", "back", "forward", "reload", "scroll", "newTab", "switchTab", "closeTab", "cookies", "screenshot", "snapshot", "click","fill","place","pause","resume","highlight"])),
-            .plugin("docktronextra", plugin(&["alarmSchedule","alarmCancel","alarmStatus","alarmAllow","wakeStart","wakeStop","wakeStatus","wakePending","assistantStatus","assistantRequest","wakeModelDownload","deviceInfo","ggufProgress","ggufLoad","ggufDownload","ggufStatus","ggufChat","ggufDelete","vaultSet","vaultGet","vaultDelete","widgetBrief","aliasCreate"])),
+            .plugin("docktronbrowser", plugin(&["open", "navigate", "show", "close", "stop", "state", "back", "forward", "reload", "scroll", "newTab", "switchTab", "closeTab", "cookies", "screenshot", "snapshot", "click","fill","place","pause","resume","highlight"]))
+            .plugin("docktronextra", plugin(&["alarmSchedule","alarmCancel","alarmStatus","alarmAllow","wakeStart","wakeStop","wakeStatus","wakePending","assistantStatus","assistantRequest","wakeModelDownload","deviceInfo","ggufProgress","ggufLoad","ggufDownload","ggufStatus","ggufChat","ggufDelete","vaultSet","vaultGet","vaultDelete","widgetBrief","aliasCreate"]))
     )
     .expect("tauri build");
 }
