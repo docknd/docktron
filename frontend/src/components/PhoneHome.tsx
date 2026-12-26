@@ -41,7 +41,7 @@ import { ggufStatus, listPals, listProviders } from "../lib/docktron-providers-p
 import { deviceInfo, formatBytes, ggufChatWithFallback, recommendedModel } from "../lib/docktron-models";
 import { ModelTiers } from "./ModelTiers";
 import { exactAlarmStatus, listRoutines } from "../lib/docktron-routines";
-import { assistantStatus, getVoiceSettings, listNativeVoices, wakeStatus } from "../lib/docktron-voice";
+import { assistantStatus, getVoiceSettings, listNativeVoices, wakeModelDownload, wakeStart, wakeStatus } from "../lib/docktron-voice";
 import { pilotState } from "../lib/pilot";
 import { phoneApp } from "../lib/update";
 import { NOTES } from "../lib/releaseNotes";
@@ -49,6 +49,7 @@ import { COMMAND_CATALOG, parseOfflineRoute, pendingChips } from "../lib/docktro
 import { DocktronCore } from "./DocktronCore";
 import { useLayoutMode } from "../lib/docktron-layout";
 import { useCoreTheme } from "../lib/docktron-theme";
+import { RECOMMENDED_MODEL, WAKE_MODEL_MB, firstLaunchDone, markFirstLaunch } from "../lib/docktron-defaults";
 import { micStatus, micTest, openMicSettings, type MicStatus } from "../lib/docktron-voice";
 
 /** Android's back button closes the top layer before leaving the app. */
@@ -131,6 +132,9 @@ export function PhoneHome(p: {
   const coreTheme = useCoreTheme();
   const [chatOpen, setChatOpen] = useState(false);
   const [featuresOpen, setFeaturesOpen] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(() => !firstLaunchDone());
+  const [setupNote, setSetupNote] = useState("");
+  const [settingUp, setSettingUp] = useState(false);
   const [wakeLabel, setWakeLabel] = useState("");
   const [offlineChips, setOfflineChips] = useState(() => pendingChips());
   const touchY = useRef<number | null>(null);
@@ -329,6 +333,30 @@ export function PhoneHome(p: {
     </button>
   );
   const phaseLabel = { idle: status.label, listening: "Listening…", thinking: "Thinking…", speaking: "Speaking…" }[p.phase];
+  const firstLaunchSetup = async () => {
+    setSettingUp(true);
+    try {
+      setSetupNote("Asking for microphone and notifications…");
+      try {
+        const stream = await navigator.mediaDevices?.getUserMedia({ audio: true });
+        stream?.getTracks().forEach((t) => t.stop());
+      } catch { /* native prompt on first talk covers it */ }
+      try { await Notification.requestPermission(); } catch { /* optional */ }
+      if (getMode() === "offline") {
+        setSetupNote("Offline mode: no downloads. Instant commands work now; switch mode in Essentials to fetch the wake and brain models.");
+      } else {
+        setSetupNote(`Downloading the wake-word model (about ${WAKE_MODEL_MB} MB, one time)…`);
+        await wakeModelDownload().catch(() => undefined);
+        setSetupNote("Starting the wake word…");
+        await wakeStart().catch(() => undefined);
+        setSetupNote(`Wake word on. Next: choose a brain — ${RECOMMENDED_MODEL.name} (about ${RECOMMENDED_MODEL.sizeMb} MB) is suggested for most phones, with progress while it downloads. Instant commands work meanwhile.`);
+      }
+      markFirstLaunch("setup");
+      localStorage.setItem("docktron.setup", "1");
+      setConsentOpen(false);
+      if (!status.ready) setView("brain");
+    } finally { setSettingUp(false); }
+  };
 
   return (
     <div className="dh">
@@ -511,6 +539,33 @@ export function PhoneHome(p: {
           </button>
         ))}
       </nav>
+
+      {consentOpen && (
+        <div className="dh-scrim">
+          <section className="dh-sheet" role="dialog" aria-label="Welcome to Docktron" onClick={(e) => e.stopPropagation()}>
+            <header><h2>Welcome — one tap and it just works</h2></header>
+            <p>Docktron is set up with sensible defaults: Dot Core theme, UK voice (en-GB), wake word on (“Hey {name}”), browser and business ready, and instant offline commands from the first second.</p>
+            <p className="dh-sub">
+              “Set up now” asks Android for the microphone and notifications, downloads the
+              wake-word model (about {WAKE_MODEL_MB} MB, one time, on this phone), starts the
+              wake word, then suggests a brain model for your phone ({RECOMMENDED_MODEL.name},
+              about {RECOMMENDED_MODEL.sizeMb} MB) with download progress. Nothing downloads in
+              Offline mode, and downloads always ask first with their size. Settings are only
+              for changing things later.
+            </p>
+            {setupNote && <p className="dh-test-result" role="status">{setupNote}</p>}
+            <div className="dh-row">
+              <button type="button" className="dh-primary" disabled={settingUp} onClick={() => void firstLaunchSetup()}>
+                {settingUp ? "Setting up…" : "Set up now"}
+              </button>
+              <button type="button" className="dh-pill big" disabled={settingUp}
+                onClick={() => { markFirstLaunch("later"); setConsentOpen(false); }}>
+                Not now — instant commands work
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {chatOpen && (
         <div className="dh-scrim" onClick={() => setChatOpen(false)}>
