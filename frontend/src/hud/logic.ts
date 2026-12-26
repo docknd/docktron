@@ -62,3 +62,14 @@ export function makePersona(site:string,email:string,rand:()=>number=Math.random
   return {site,name:`${pick(FIRST)} ${pick(LAST)}`,email,password,created:new Date().toISOString()};
 }
 export const personaAllowed=(site:string)=>!isBanking(site)&&!/password|1password|bitwarden|lastpass/i.test(site);
+
+// Industrial Command Dock: deterministic queue, highlight-before-tap, tiers.
+export type DockStep={id:number;label:string;tier:'safe'|'ask'|'never';status:'queued'|'highlight'|'running'|'paused'|'done'|'blocked'};
+export const dockTier=(label:string):DockStep['tier']=>isBanking(label)||/captcha|password|verification code/i.test(label)?'never':/send|submit|post|delete|buy|pay|sign ?up/i.test(label)?'ask':'safe';
+// Zero-secret prompts: model sees placeholders, values injected only at fill time.
+export const VAULT_PLACEHOLDERS=['{{VAULT_ALIAS}}','{{VAULT_NAME}}','{{VAULT_PASSWORD}}'] as const;
+export function injectPersona(template:string,p:Persona):string{
+  return template.replaceAll('{{VAULT_ALIAS}}',p.email).replaceAll('{{VAULT_NAME}}',p.name)
+    .replaceAll('{{VAULT_PASSWORD}}','[password stays in vault — paste it yourself]');
+}
+export type AliasProvider='manual'|'simplelogin'|'addy'|'catch-all';
