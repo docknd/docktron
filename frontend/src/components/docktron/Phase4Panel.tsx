@@ -11,9 +11,11 @@ import {
   MODEL_CATALOGUE, PROVIDER_PRESETS, activePal, addPal, addProvider, ggufChat,
   ggufDownload, ggufStatus, listPals, listProviders, providerBadge,
   providerChat, providerModels, ramFit, removeProvider, setActivePal,
+  litertDownload, litertStatus, litertSelect,
   type Pal, type ProviderConfig,
 } from "../../lib/docktron-providers-pals";
 import { hydrateKeys } from "../../lib/docktron-native";
+import { resolveHfLink, saveHfToken, loadHfToken, type HfFile } from "../../lib/docktron-hf";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
 
 interface GemmaStatus { state: string; done?: number; lowMemory?: boolean }
@@ -47,6 +49,12 @@ export function Phase4Panel() {
   const [ggufState, setGgufState] = useState("not checked yet");
   const [ggufPrompt, setGgufPrompt] = useState("Say hello in one sentence.");
   const [ggufOut, setGgufOut] = useState("");
+  const [hfLink, setHfLink] = useState("");
+  const [hfToken, setHfToken] = useState("");
+  const [hfFiles, setHfFiles] = useState<HfFile[]>([]);
+  const [hfState, setHfState] = useState("");
+  const [customUrl, setCustomUrl] = useState("");
+  useEffect(() => { void loadHfToken().then(setHfToken); }, []);
   useEffect(() => { void listNativeVoices().then(setNativeVoices); }, []);
 
   const asText = (v: unknown, fallback: string): string => {
@@ -254,7 +262,7 @@ export function Phase4Panel() {
         <Note>⚠ Battery: listening keeps the microphone on, so it uses more battery — the on-device engine uses far less than the recogniser fallback. Android can still stop background listening, it cannot start itself from boot on Android 14+, and with the screen off some phones pause the microphone — if it goes quiet, toggle it off and on here. A notification always shows while it listens; tap it to stop.</Note>
       </Section>
 
-      <Section id="models" title="Model manager — Gemma + GGUF" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
+      <Section id="models" title="Model manager — GGUF + LiteRT-LM + Hugging Face" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
         <p style={{ fontSize: 14 }}>
           Gemma (LiteRT-LM): {gemma ? `${gemma.state}${gemma.done ? ` · ${Math.round(gemma.done * 100)}%` : ""}${gemma.lowMemory ? " · low-memory phone" : ""}` : "status unavailable here (Android app only)"}
         </p>
@@ -301,6 +309,54 @@ export function Phase4Panel() {
           })}>Chat test</Btn>
         </Row>
         {ggufOut ? <pre style={{ whiteSpace: "pre-wrap", fontSize: 13, maxHeight: 220, overflowY: "auto" }}>{ggufOut}</pre> : null}
+
+        <h4 style={{ margin: "16px 0 6px" }}>Hugging Face — paste a link, any GGUF or LiteRT-LM model</h4>
+        <Note>Paste a model page or file link (or owner/repo). Docktron lists the .gguf / .litertlm files with size, RAM warning and SHA-256, then downloads and loads your pick. Gated models: accept the licence on Hugging Face and paste a token — it is kept in the Android Keystore vault.</Note>
+        <Row>
+          <input style={{ ...inputStyle, flex: 1, minWidth: 220 }} value={hfLink} onChange={(e) => setHfLink(e.target.value)}
+            placeholder="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF" aria-label="Hugging Face link" />
+          <Btn onClick={() => void run(async () => {
+            setHfState("checking Hugging Face…");
+            const r = await resolveHfLink(hfLink, deviceRam, hfToken);
+            setHfFiles(r.files);
+            setHfState(`${r.repo}${r.gated ? " (gated)" : ""} — ${r.files.length} model file(s), smallest first`);
+          })}>Check link</Btn>
+        </Row>
+        <Row>
+          <input style={{ ...inputStyle, flex: 1, minWidth: 220 }} type="password" value={hfToken} onChange={(e) => setHfToken(e.target.value)}
+            placeholder="HF token (only for gated models, optional)" aria-label="Hugging Face token" />
+          <GhostBtn onClick={() => void run(async () => { await saveHfToken(hfToken); setHfState("HF token saved in Keystore vault"); })}>Save token</GhostBtn>
+        </Row>
+        {hfState ? <p style={{ fontSize: 14 }}>{hfState}</p> : null}
+        {hfFiles.map((f) => (
+          <Row key={f.path}>
+            <span style={{ fontSize: 13, flex: 1, minWidth: 220 }}><strong>{f.fileName}</strong> · {f.engine}<br />{f.ramWarning}{f.sha256 ? " · SHA-256 verified after download" : ""}</span>
+            <Btn onClick={() => void run(async () => {
+              const poll = setInterval(() => {
+                const st = f.engine === "GGUF" ? ggufStatus() : litertStatus();
+                void st.then((v) => { if (v.downloading) setHfState(`downloading ${v.downloading}… ${v.totalBytes ? Math.round((v.downloadedBytes! / v.totalBytes) * 100) + "%" : Math.round(v.downloadedBytes! / 1e6) + " MB"}`); }).catch(() => undefined);
+              }, 1000);
+              try {
+                setHfState(`downloading ${f.fileName}… (Wi-Fi recommended, resumable)`);
+                if (f.engine === "GGUF") { await ggufDownload(f.downloadUrl, f.fileName, { sha256: f.sha256, token: hfToken }); refreshGguf(); }
+                else { await litertDownload(f.downloadUrl, f.fileName, { sha256: f.sha256, token: hfToken }); await litertSelect(f.fileName); refreshGemma(); }
+                setHfState(`downloaded and selected: ${f.fileName} — chat test below / ask Docktron`);
+              } finally { clearInterval(poll); }
+            })}>Download &amp; use</Btn>
+          </Row>
+        ))}
+        <h4 style={{ margin: "16px 0 6px" }}>Custom link (.gguf or .litertlm direct https)</h4>
+        <Row>
+          <input style={{ ...inputStyle, flex: 1, minWidth: 220 }} value={customUrl} onChange={(e) => setCustomUrl(e.target.value)}
+            placeholder="https://…/model.gguf" aria-label="Custom model link" />
+          <Btn onClick={() => void run(async () => {
+            const name = decodeURIComponent(customUrl.split("/").pop() ?? "");
+            if (/\.gguf$/i.test(name)) { await ggufDownload(customUrl, name, { token: hfToken }); refreshGguf(); }
+            else if (/\.litertlm$/i.test(name)) { await litertDownload(customUrl, name, { token: hfToken }); await litertSelect(name); refreshGemma(); }
+            else throw new Error("Link must end in .gguf or .litertlm");
+            setHfState(`downloaded and selected: ${name}`);
+          })}>Download &amp; use</Btn>
+        </Row>
         <Note>GGUF runs fully on this phone — no key, no cloud. Bigger models answer better but need more RAM (see the fit badges above); if a model won't load, try a smaller one.</Note>
       </Section>
 
