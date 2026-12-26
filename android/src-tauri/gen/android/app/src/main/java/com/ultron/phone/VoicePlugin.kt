@@ -68,7 +68,9 @@ class QrArgs {
 class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
     private var pending: Invoke? = null // the listen call still waiting for a sentence
-    private var disconnects = 0 // error 11s in a row, without a sentence in between
+    private var disconnects = 0 // transient recogniser errors in a row
+    private var lastStartAt = 0L
+    private var preferOffline = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val chosen = ConcurrentHashMap<String, Voice>() // looked up once: a phone has hundreds of voices
@@ -113,12 +115,23 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.reject("This phone has no speech recognizer")
                 return@runOnUiThread
             }
+            val now = System.currentTimeMillis()
+            if (pending != null && now - lastStartAt < 900) {
+                // Debounce double-taps / UI re-renders: one recogniser session only.
+                answer(invoke, ""); return@runOnUiThread
+            }
             if (pending != null) {
                 recognizer?.cancel()
                 answer(pending, "") // a newer listen replaces it
             }
             pending = invoke
-            begin(invoke, args.lang)
+            lastStartAt = now
+            preferOffline = false
+            // Single mic owner: wake KWS/recogniser must release the mic first.
+            // Error 10 (TOO_MANY_REQUESTS) persisted because wake kept its
+            // AudioRecord/recogniser loop running while push-to-talk started.
+            WakeService.pauseForTalk()
+            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, args.lang) }, 400)
         }
     }
 
@@ -127,6 +140,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         if (invoke == null || pending !== invoke) return
         pending = null
         disconnects = 0
+        WakeService.resumeAfterTalk()
         val out = JSObject()
         out.put("text", text)
         invoke.resolve(out)
@@ -135,7 +149,19 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun fail(invoke: Invoke, error: Int) {
         if (pending !== invoke) return
         pending = null
-        invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Your phone's speech service isn't answering. Tap the core to try again." else "Speech recognizer error $error")
+        WakeService.resumeAfterTalk()
+        WakeService.lastSpeechError = error
+        invoke.reject(when (error) {
+            10 -> "Your phone's speech service is rate-limiting requests (error 10). Wait a few seconds, then tap the core. Downloading the English offline voice pack in Android Settings > Speech helps."
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is off. Allow Microphone for Docktron in Android Settings > Apps > Docktron > Permissions."
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                "Speech needs internet right now, or download the English offline voice pack in Android Settings > Speech, then try again."
+            12, 13 -> "That speech language isn't downloaded on this phone. Download the English offline voice pack in Android Settings > Speech."
+            SpeechRecognizer.ERROR_AUDIO -> "The microphone could not start. Close other apps using the mic, then tap the core."
+            SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
+                "Your phone's speech service isn't answering. Tap the core to try again."
+            else -> "Speech didn't work (error $error). Tap the core to try again."
+        })
     }
 
     // One recognizer, reused. Destroying and re-binding it for every sentence makes some
@@ -152,16 +178,21 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                 if (pending !== invoke || recognizer !== r) return
                 when (error) {
                     // silence, nothing matched, or cut off by stop: just listen again
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                    SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> answer(invoke, "")
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> answer(invoke, "")
                     // The recognition service went away (seen on an Honor and a Pixel 11, also while
                     // nobody speaks): start over with a fresh one, a few times, slower each time: a new
                     // connection made while the old one still closes is dropped with it.
-                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
-                        recognizer?.destroy()
+                    // 8 BUSY, 10 TOO_MANY_REQUESTS, 11 SERVER_DISCONNECTED, 5 CLIENT:
+                    // destroy (not just cancel), wait with backoff, retry offline-first.
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT,
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED, 10 -> {
+                        WakeService.lastSpeechError = error
+                        try { recognizer?.destroy() } catch (_: Exception) { }
                         recognizer = null
                         if (++disconnects <= 3) {
-                            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, lang) }, 1_000L * disconnects)
+                            preferOffline = disconnects >= 2
+                            val delay = 1_000L shl (disconnects - 1) // 1s, 2s, 4s
+                            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, lang) }, delay)
                         } else {
                             disconnects = 0
                             fail(invoke, error)
@@ -182,6 +213,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             // Android 13 and newer: words of ours it otherwise hears wrong ("orb mode" became "OB mode")
             putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Docktron", "orb mode", "humanoid mode", "Pilot"))
         })
