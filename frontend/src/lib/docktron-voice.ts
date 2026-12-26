@@ -7,7 +7,8 @@
 // Voice ID is never authentication.
 import { invoke } from "@tauri-apps/api/core";
 import { audit, getAssistantName, getMode } from "./docktron-safety";
-import { BUBBLE_PLUGIN, EXTRA_PLUGIN, nativeInvoke } from "./docktron-native";
+import { BUBBLE_PLUGIN, EXTRA_PLUGIN, isNativeApp, nativeInvoke } from "./docktron-native";
+import { humanMicError } from "./mic-errors";
 import { listProviders } from "./docktron-providers-pals";
 
 export interface VoiceSettings {
@@ -78,7 +79,11 @@ export async function listenOnce(): Promise<string> {
     const r = await invoke<{ text?: string; said?: string } | string>("plugin:docktronvoice|listen", { lang: s.lang });
     if (typeof r === "string") return r;
     return r.text ?? r.said ?? "";
-  } catch { /* fall through */ }
+  } catch (e) {
+    // In the Android app the native message is already plain English;
+    // never mask it by falling through to a second recogniser.
+    if (isNativeApp()) throw new Error(humanMicError(e));
+  }
   type Rec = {
     lang: string; interimResults: boolean;
     onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
@@ -94,6 +99,34 @@ export async function listenOnce(): Promise<string> {
     rec.onerror = () => resolve("");
     rec.start();
   });
+}
+
+export interface MicStatus {
+  owner?: string; ownerStatus?: string; wakeState?: string; wakeEngine?: string;
+  wakePaused?: boolean; permission?: string; recogniserAvailable?: boolean;
+  offlineReady?: boolean; offlineDownloadState?: string;
+  offlineDownloadDone?: number; offlineDownloadTotal?: number;
+}
+/** Who owns the mic right now (single-owner arbitration, v0.7.0). */
+export async function micStatus(): Promise<MicStatus | null> {
+  try { return await invoke<MicStatus>("plugin:docktronvoice|micStatus"); }
+  catch { return null; }
+}
+/** Self-test mic test: heard text, or a plain-English error. */
+export async function micTest(): Promise<string> {
+  const s = getVoiceSettings();
+  try {
+    const r = await invoke<{ text?: string }>("plugin:docktronvoice|micTest", { lang: s.lang });
+    return r.text?.trim() ? `Heard: “${r.text.trim()}”` : "I didn't hear any words. Tap Mic test and speak a little closer.";
+  } catch (e) {
+    return humanMicError(e);
+  }
+}
+export async function openMicSettings(): Promise<string> {
+  try {
+    const r = await invoke<{ said?: string }>("plugin:docktronvoice|openMicSettings");
+    return r.said ?? "Opened Android settings — Permissions, Microphone, Allow.";
+  } catch (e) { return humanMicError(e); }
 }
 
 // ------------------------------------------------------------- transcripts

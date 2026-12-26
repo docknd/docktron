@@ -41,7 +41,7 @@ import { ggufStatus, listPals, listProviders } from "../lib/docktron-providers-p
 import { deviceInfo, formatBytes, ggufChatWithFallback, recommendedModel } from "../lib/docktron-models";
 import { ModelTiers } from "./ModelTiers";
 import { exactAlarmStatus, listRoutines } from "../lib/docktron-routines";
-import { assistantStatus, getVoiceSettings, listNativeVoices, wakeStatus } from "../lib/docktron-voice";
+import { assistantStatus, getVoiceSettings, listNativeVoices, micStatus, micTest, openMicSettings, wakeStatus, type MicStatus } from "../lib/docktron-voice";
 import { pilotState } from "../lib/pilot";
 import { phoneApp } from "../lib/update";
 import { NOTES } from "../lib/releaseNotes";
@@ -578,12 +578,16 @@ function SelfTest(p: {
 }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [running, setRunning] = useState(false);
+  const [mic, setMic] = useState<MicStatus | null>(null);
+  const [micResult, setMicResult] = useState("");
+  const [micBusy, setMicBusy] = useState(false);
+  useEffect(() => { void micStatus().then(setMic); }, []);
 
   const run = async () => {
     setRunning(true);
     const status = brainStatus(p.link, p.gemma, p.linked, p.ggufModels);
     const safe = async <T,>(fn: () => Promise<T>): Promise<T | null> => { try { return await fn(); } catch { return null; } };
-    const [browser, bubble, pilot, wake, voices, exact, app, assistant, widgetOk, device] = await Promise.all([
+    const [browser, bubble, pilot, wake, voices, exact, app, assistant, widgetOk, device, micNow] = await Promise.all([
       safe(() => browserState()),
       safe(() => invoke<{ state: string }>("plugin:docktronbubble|state")),
       safe(() => pilotState()),
@@ -594,7 +598,9 @@ function SelfTest(p: {
       safe(() => assistantStatus()),
       safe(() => widgetBrief(p.name, "Self-test: widget bridge checked.")),
       safe(() => deviceInfo()),
+      safe(() => micStatus()),
     ]);
+    if (micNow) setMic(micNow);
     const coldMs = Number(localStorage.getItem("docktron.coldStartMs") || 0);
     const rec = recommendedModel(device?.ramGb ?? 0);
     const connectors = connectorStatusList();
@@ -626,6 +632,7 @@ function SelfTest(p: {
       { group: "v0.1 — core", name: "Scheduled briefs & jobs", verdict: part, detail: "Due jobs surface in-app and on open; exact times can go to your calendar (.ics). No server, so no push.", open: () => go("essentials", "connectors") },
       { group: "v0.1 — core", name: "Documents & spaces", verdict: yes, detail: "Generated on-phone, shared only when you tap. PDF via the system print sheet.", open: () => go("essentials", "connectors") },
       { group: "v0.1 — core", name: "Voice (talk & listen)", verdict: voices?.length ? yes : part, detail: voices?.length ? `${voices.length} phone voices; language ${voice.lang}.` : "Push-to-talk uses the phone recogniser; no voice list reported yet.", open: () => go("essentials", "voice") },
+      { group: "v0.7 — offline commands", name: "Microphone & speech recognition (error-10 fix)", verdict: micNow?.permission === "granted" ? yes : part, detail: `Single mic owner: ${micNow?.ownerStatus ?? "checking…"}. Wake word pauses while you talk, restarts back off instead of hammering, errors are plain English, and offline speech (sherpa-onnx) takes over when the system recogniser fails${micNow?.offlineReady ? " — offline model ready" : " — download the small offline model in Voice & models to enable it"}. Use the Mic test button at the top of this page.`, open: () => go("essentials", "voice") },
       { group: "v0.1 — core", name: "Providers, Pals & model manager", verdict: yes, detail: `${providers.length} providers, ${pals.length} Pals, Gemma ${p.gemma?.state ?? "unknown"}, ${p.ggufModels.length} GGUF models downloaded.`, open: () => go("essentials", "voice") },
       { group: "v0.1 — core", name: "Life admin: goals, negotiation, prices, jobs, tutor, news, podcast", verdict: yes, detail: "All in Life admin. Jobs and news presets need no key; nothing auto-applies or buys.", open: () => go("essentials", "life") },
       { group: "v0.1 — core", name: "Pilot (uses your phone for you)", verdict: pilot === "ready" ? yes : pilot === "off" ? part : no, detail: pilot === "ready" ? "Accessibility allowed; tap the crosshair on Chat." : pilot === "off" ? "Needs Docktron Pilot switched on in Android Accessibility settings." : "Pilot needs Android 11 or newer.", open: () => go("chat") },
@@ -704,6 +711,21 @@ function SelfTest(p: {
         {items ? `${counts.yes} yes · ${counts.partial} partial · ${counts.no} no. ` : "Running checks… "}
         Partial usually means one permission or download is still needed — tap the row to open that feature and finish it.
       </p>
+      <section className="dh-group" aria-label="Microphone test">
+        <h2>Microphone test</h2>
+        <p className="dh-sub">
+          {mic ? `Owner: ${mic.ownerStatus}. Wake: ${mic.wakeState} (${mic.wakeEngine})${mic.wakePaused ? ", paused while you talk" : ""}. Permission: ${mic.permission}. Offline speech model: ${mic.offlineReady ? "ready" : "not downloaded yet (Voice & models)"}.`
+            : "Checking microphone…"}
+        </p>
+        <div className="dh-row">
+          <button type="button" className="dh-primary" disabled={micBusy} onClick={() => {
+            setMicBusy(true); setMicResult("Listening — say something…");
+            void micTest().then((r) => { setMicResult(r); setMicBusy(false); void micStatus().then(setMic); });
+          }}>{micBusy ? "Listening…" : "🎙 Mic test"}</button>
+          <button type="button" className="dh-pill big" onClick={() => void openMicSettings().then(setMicResult)}>Open mic settings</button>
+        </div>
+        {micResult && <p className="dh-test-result" role="status">{micResult}</p>}
+      </section>
       {groups.map((g) => (
         <section key={g} className="dh-group" aria-label={g}>
           <h2>{g}</h2>

@@ -5,6 +5,8 @@ import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -145,6 +147,45 @@ object WakeKws {
         val threshold = 0.40f - sensitivity.coerceIn(0f, 1f) * 0.25f
         val tag = words.joinToString("_")
         return pieces.joinToString(" ") + " :%.2f #%.2f @%s".format(Locale.UK, boost, threshold, tag)
+    }
+
+    /**
+     * Offline speech-to-text recogniser reusing the same downloaded model
+     * files as the wake spotter (v0.7.0 mic fallback). Null when the model
+     * has not been downloaded yet — the caller says so honestly and points
+     * at the download (with progress) in Voice & models.
+     */
+    fun createSttRecognizer(context: Context): OnlineRecognizer? {
+        val dir = modelDir(context)
+        if (!isReady(context)) return null
+        return try {
+            OnlineRecognizer(
+                assetManager = context.assets,
+                config = OnlineRecognizerConfig(
+                    featConfig = FeatureConfig().apply {
+                        sampleRate = 16_000
+                        featureDim = 80
+                        dither = 0f
+                    },
+                    modelConfig = OnlineModelConfig().apply {
+                        transducer = OnlineTransducerModelConfig().apply {
+                            encoder = File(dir, ENCODER).absolutePath
+                            decoder = File(dir, DECODER).absolutePath
+                            joiner = File(dir, JOINER).absolutePath
+                        }
+                        tokens = File(dir, "tokens.txt").absolutePath
+                        numThreads = 2
+                        debug = false
+                        provider = "cpu"
+                    },
+                    enableEndpoint = true,
+                    decodingMethod = "greedy_search",
+                    maxActivePaths = 4,
+                ),
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** Build a spotter for [phrase]; also spots the bare assistant name. */
