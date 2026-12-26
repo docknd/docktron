@@ -6,7 +6,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 
 type Asset = { name: string; size: number; digest?: string | null; browser_download_url: string };
 export type Release = { tag_name: string; body?: string | null; draft?: boolean; assets: Asset[] };
-export type Update = { version: string; url: string; sha256: string; mb: number; news: string[] };
+export type Update = { version: string; url: string; sha256: string; mb: number; bytes?: number; news: string[] };
 type Phone = { version: string; abis: string[]; ready: string };
 
 const RELEASES = 'https://api.github.com/repos/docknd/Docktron/releases?per_page=30';
@@ -42,7 +42,7 @@ export function pick(releases: Release[], phone: Pick<Phone, 'version' | 'abis'>
     if (!version || r.draft || !isNewer(version, best?.version ?? phone.version)) continue;
     const file = r.assets.find((a) => a.name === 'Docktron-debug.apk') ?? phone.abis.map((abi) => r.assets.find((a) => CHIP[abi] && a.name.endsWith(`-${CHIP[abi]}.apk`))).find(Boolean);
     const sha256 = file?.digest?.replace(/^sha256:/, '');
-    if (file && sha256) best = { version, url: file.browser_download_url, sha256, mb: Math.round(file.size / 1e6), news: whatsNew(r.body ?? '') };
+    if (file && sha256) best = { version, url: file.browser_download_url, sha256, mb: Math.round(file.size / 1e6), bytes: file.size, news: whatsNew(r.body ?? '') };
   }
   return best;
 }
@@ -86,6 +86,16 @@ export function mayAsk(version: string, now = Date.now()): boolean {
 export function download(u: Update, onPercent: (n: number) => void): Promise<void> {
   const onData = new Channel<{ percent: number }>();
   onData.onmessage = (m) => onPercent(m.percent);
-  return invoke('plugin:docktronupdate|get', { url: u.url, sha256: u.sha256, mb: u.mb, onData });
+  return invoke('plugin:docktronupdate|get', { url: u.url, sha256: u.sha256, mb: u.mb, bytes: u.bytes ?? 0, onData });
+}
+
+/** Real cause in plain words; the native side already explains itself. */
+export function humanUpdateError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  if (/download stopped|check your internet/i.test(raw) && raw.length < 80) {
+    return 'The update download stopped before it finished. Keep Docktron open and tap Try again — it resumes where it stopped instead of starting over.';
+  }
+  if (raw.trim().length > 25) return raw.trim();
+  return 'The update download failed. Keep Docktron open and tap Try again — it resumes where it stopped.';
 }
 export const install = (): Promise<void> => invoke('plugin:docktronupdate|install');

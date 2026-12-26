@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, Check, X } from 'lucide-react';
 import { errorText } from '../lib/brain';
 import { onPhone } from '../lib/phone';
-import { checkIsDue, download, findUpdate, install, lastFound, later, mayAsk, phoneApp, type Update } from '../lib/update';
+import { checkIsDue, download, findUpdate, humanUpdateError, install, lastFound, later, mayAsk, phoneApp, type Update } from '../lib/update';
+import { recordLastError } from '../lib/docktron-models';
 
 type Step = 'none' | 'checking' | 'newest' | 'found' | 'loading' | 'ready' | 'failed';
 
@@ -30,9 +31,12 @@ export function useUpdate(free: boolean) {
       const now = u ? (phone.ready.split('-')[0] === u.version ? 'ready' : 'found') : byHand ? 'newest' : 'none';
       setStep((was) => (was === 'failed' && now === 'found' && !byHand ? was : now)); // back in Docktron: still say what went wrong
       if (u) byHand ? setOpen(true) : setAsking(mayAsk(u.version));
-    } catch {
+    } catch (e) {
       // by itself: silent, it tries again next time
-      if (byHand) (setStep('none'), setError('Couldn’t reach GitHub. Check your internet and try again.'));
+      if (byHand) {
+        const message = `Couldn't check GitHub for updates: ${humanUpdateError(e)}`;
+        setStep('none'); setError(message); recordLastError(message);
+      }
     } finally {
       busy.current = false;
     }
@@ -65,7 +69,9 @@ export function useUpdate(free: boolean) {
       await install();
     } catch (e) {
       setStep('failed');
-      setError(errorText(e));
+      const message = humanUpdateError(e) || errorText(e);
+      setError(message);
+      recordLastError(`Update download failed: ${message}`);
     } finally {
       busy.current = false;
     }
@@ -100,9 +106,12 @@ export function UpdateSheet({ s }: { s: UpdateState }) {
         <p className="ph-fine">You have {s.mine.split('-')[0]}. The download is {s.update.mb} MB.</p>
         {s.update.news.length > 0 && <ul>{s.update.news.map((n) => <li key={n}>{n}</li>)}</ul>}
         {step === 'failed' ? (
-          <p className="up-error" role="alert">{s.error}</p>
+          <>
+            <p className="up-error" role="alert">{s.error}</p>
+            <button className="up-later" onClick={() => void navigator.clipboard?.writeText(s.error)}>Copy error</button>
+          </>
         ) : (
-          <p className="ph-fine">{step === 'ready' ? 'Downloaded. Android asks you to confirm.' : 'Your settings, keys and memory stay. The first time, Android asks you to allow installs from Docktron.'}</p>
+          <p className="ph-fine">{step === 'ready' ? 'Downloaded. Android asks you to confirm.' : loading ? 'Keep Docktron open while it downloads. If it stops, Try again resumes where it left off.' : 'Your settings, keys and memory stay. The first time, Android asks you to allow installs from Docktron.'}</p>
         )}
         <div className="up-do">
           <button className="ph-start" disabled={loading} onClick={() => void s.go()}>

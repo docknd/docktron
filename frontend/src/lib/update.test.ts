@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: async () => undefined }));
-import { checkIsDue, findUpdate, isNewer, lastFound, later, mayAsk, pick, whatsNew, type Release } from './update';
+import { checkIsDue, findUpdate, humanUpdateError, isNewer, lastFound, later, mayAsk, pick, whatsNew, type Release } from './update';
 
 const store = new Map<string, string>();
 beforeEach(() => {
@@ -78,4 +78,13 @@ it('a failed look is not remembered as done', async () => {
   expect(lastFound({ version: '1.0.5-test' })).toBeNull(); // installed
   store.set('docktron.update.found', '{broken');
   expect(lastFound(phone)).toBeNull();
+});
+
+it('update errors name the real cause, never generic check-internet', () => {
+  expect(humanUpdateError(new Error("GitHub's download server answered HTTP 503 from release-assets.githubusercontent.com.")))
+    .toContain('503');
+  expect(humanUpdateError('The download stopped. Check your internet and try again.'))
+    .toContain('resumes where it stopped');
+  expect(humanUpdateError(new Error('Not enough space for the update: 130 MB needed, 40 MB free.')))
+    .toContain('40 MB free');
 });
