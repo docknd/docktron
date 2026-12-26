@@ -32,7 +32,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-@InvokeArg class BrowserUrlArgs { var url: String = "" }
+@InvokeArg class BrowserUrlArgs { var url: String = ""; var manual: Boolean = false }
+@InvokeArg class BrowserPlaceArgs { var x: Double = 0.0; var y: Double = 0.0; var width: Double = 0.0; var height: Double = 0.0 }
+@InvokeArg class BrowserHighlightArgs { var ref: String = ""; var label: String = "" }
 @InvokeArg class BrowserRefArgs { var ref: String = "" }
 @InvokeArg class BrowserFillArgs { var ref: String = ""; var value: String = "" }
 @InvokeArg class BrowserScrollArgs { var dy: Int = 600 }
@@ -54,7 +56,11 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     private var holder: FrameLayout? = null
     private var address: EditText? = null
     private var statusLine: TextView? = null
+    private var chromeBar: LinearLayout? = null
+    private var takeoverBtn: Button? = null
     @Volatile private var stopped = false
+    @Volatile private var paused = false
+    private var placed = false
     private var loadWaiter: ((String) -> Unit)? = null
 
     private val blockedHints = listOf(
@@ -82,6 +88,7 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
             put("activeTab", active)
             put("stopped", stopped)
             put("visible", overlay?.visibility == View.VISIBLE)
+            put("paused", paused)
         }
     }
 
@@ -120,7 +127,7 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
                 CookieManager.getInstance().flush()
                 main.post {
                     address?.setText(url)
-                    setStatus("BROWSING · " + (view.title ?: url))
+                    setStatus((if (paused) "PAUSED · you have the page · " else "BROWSING · ") + (view.title ?: url))
                 }
                 loadWaiter?.invoke(url); loadWaiter = null
             }
@@ -138,6 +145,7 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        chromeBar = bar
         fun btn(label: String, fn: () -> Unit) = Button(activity).apply {
             text = label; textSize = 12f; setOnClickListener { fn() }
             layoutParams = LinearLayout.LayoutParams(
@@ -154,9 +162,12 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         bar.addView(addr)
         bar.addView(btn("Go") {
             val u = addr.text.toString().trim()
-            if (u.isNotEmpty()) load(if (u.contains("://")) u else "https://" + u, null)
+            if (u.isNotEmpty()) load(if (u.contains("://")) u else "https://" + u, null, manual = true)
         })
         bar.addView(btn("+") { newTabInternal("about:blank") })
+        val takeover = btn("Take over") { if (paused) resumeInternal() else pauseInternal() }
+        takeoverBtn = takeover
+        bar.addView(takeover)
         bar.addView(btn("STOP") { stopInternal() })
         bar.addView(btn("✕") { overlay?.visibility = View.GONE })
         val status = TextView(activity).apply {
@@ -196,8 +207,22 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         setStatus("BROWSING · tab " + (active + 1) + " of " + tabs.size)
     }
 
+    private fun pauseInternal() {
+        paused = true
+        takeoverBtn?.text = "Give back"
+        setStatus("PAUSED · you have the page. Tap and type in it, then Give back.")
+    }
+
+    private fun resumeInternal() {
+        paused = false
+        takeoverBtn?.text = "Take over"
+        setStatus("BROWSING · Docktron has the page again.")
+    }
+
     private fun stopInternal() {
         stopped = true
+        paused = false
+        takeoverBtn?.text = "Take over"
         tabs.forEach { it.stopLoading() }
         setStatus("STOPPED by you. Docktron will not continue this browsing task.")
         loadWaiter?.invoke(web()?.url ?: ""); loadWaiter = null
