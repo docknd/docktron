@@ -281,7 +281,7 @@ export function BusinessPanel(p: { onOpenBrowser: () => void }) {
           {input("promoDates", "When", "this week")}
           <Row>
             <Btn onClick={() => { saveDoc("promo", `Promo: ${get("promoOffer")}`, promoPlan(get("promoOffer"), get("promoAud"), get("promoDates"), s)); refresh("Promo plan saved under Admin documents."); }}>Save promo plan</Btn>
-            <GhostBtn onClick={() => captionDrafts(get("promoOffer"), s).forEach((c, i) => queueApproval("caption", `Caption ${i + 1}: ${get("promoOffer")}`, c)) || refresh("3 captions held in the Approval Queue.")}>3 captions → queue</GhostBtn>
+            <GhostBtn onClick={() => { captionDrafts(get("promoOffer"), s).forEach((c, i) => queueApproval("caption", `Caption ${i + 1}: ${get("promoOffer")}`, c)); refresh("3 captions held in the Approval Queue."); }}>3 captions → queue</GhostBtn>
           </Row>
           {input("quoteClient", "Quote for")}{area("quoteLines", "Quote items", "Door repair | 1 | 80")}
           <Row><Btn onClick={() => heldDraft("quote", `Quote for ${get("quoteClient")}`, quoteText(get("quoteClient"), lines(get("quoteLines")), 14, s), get("quoteClient"))}>Quote draft → queue</Btn></Row>
@@ -334,7 +334,7 @@ export function BusinessPanel(p: { onOpenBrowser: () => void }) {
               </>}
             </Section>
           ))}
-          <Section title="Your data" hint="Business data stays on this phone. No training on your data and no server copy. Revoking a connector stops Docktron using it at once." />
+          <Section title="Your data" hint="Business data stays on this phone. No training on your data and no server copy. Revoking a connector stops Docktron using it at once."><span /></Section>
         </Grid>
       )}
 
@@ -349,7 +349,7 @@ export function BusinessPanel(p: { onOpenBrowser: () => void }) {
       {sec === "limits" && (
         <Grid>
           {HONEST_LIMITS.map((h) => (
-            <Section key={h.name} title={`${h.name} — ${h.verdict === "yes" ? "YES" : h.verdict === "partial" ? "PARTIAL" : "NO"}`} hint={h.detail} />
+            <Section key={h.name} title={`${h.name} — ${h.verdict === "yes" ? "YES" : h.verdict === "partial" ? "PARTIAL" : "NO"}`} hint={h.detail}><span /></Section>
           ))}
         </Grid>
       )}
