@@ -113,7 +113,7 @@ jobs:
       - name: Tauri desktop bundle (experimental)
         shell: bash
         working-directory: frontend
-        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.4.1"}'
+        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.5.0"}'
       - uses: actions/upload-artifact@v4
         with:
           name: Docktron-desktop-${{ matrix.os }}
