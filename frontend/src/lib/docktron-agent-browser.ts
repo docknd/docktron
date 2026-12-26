@@ -21,6 +21,8 @@ export interface Snapshot {
 export interface BrowserState {
   url: string; title: string; loading: boolean; canBack: boolean;
   canForward: boolean; tabs: number; activeTab: number; stopped: boolean; visible: boolean;
+  /** Ahmad tapped Take over: the agent is paused and he drives the page. */
+  paused?: boolean;
 }
 
 const BLOCKED_HOST_HINTS = [
@@ -96,12 +98,28 @@ export function cleanSnapshot(s: Snapshot): Snapshot {
 
 const P = "plugin:docktronbrowser|";
 
-export async function browserOpen(url: string, confirmed: boolean): Promise<BrowserState> {
+export async function browserOpen(url: string, confirmed: boolean, manual = false): Promise<BrowserState> {
   const target = normalizeUrl(url);
   gateNavigate(target, confirmed);
   audit("browse", `open ${safeHost(target)}`, true);
-  return invoke<BrowserState>(`${P}open`, { url: target });
+  return invoke<BrowserState>(`${P}open`, { url: target, manual });
 }
+/** Place the live page inside the Browser tab rectangle (CSS pixels). */
+export const browserPlace = (x: number, y: number, width: number, height: number) =>
+  invoke<BrowserState>(`${P}place`, { x, y, width, height });
+/** Take over: pause the agent so Ahmad can tap and type in the page himself. */
+export const browserPause = async () => {
+  audit("browse", "take over: agent paused, Ahmad has the page", true);
+  return invoke<BrowserState>(`${P}pause`);
+};
+/** Give back: resume the agent after a takeover. */
+export const browserResume = async () => {
+  audit("browse", "give back: agent resumed", true);
+  return invoke<BrowserState>(`${P}resume`);
+};
+/** Outline/flash one element on the visible page before acting on it. */
+export const browserHighlight = (ref: string, label = "") =>
+  invoke<{ ok: boolean }>(`${P}highlight`, { ref, label }).catch(() => ({ ok: false }));
 export async function browserSnapshot(): Promise<Snapshot> {
   const s = await invoke<Snapshot>(`${P}snapshot`);
   audit("browse", `snapshot ${safeHost(s.url)} (${s.elements?.length ?? 0} elements)`, true);
@@ -178,6 +196,8 @@ export interface AgentHooks {
   approve: (what: string) => Promise<boolean>;
   onStep: (line: string) => void;
   shouldStop: () => boolean;
+  /** True while Ahmad has taken over; the loop waits, then carries on. */
+  isPaused?: () => boolean;
   /** Model call: prompt in, reply out (provider or on-device). */
   think: (prompt: string) => Promise<string>;
 }
@@ -190,6 +210,8 @@ export async function runBrowserTask(task: string, hooks: AgentHooks, maxSteps =
   const sources: string[] = [];
   let snap = await browserSnapshot().catch(() => null);
   for (let step = 0; step < maxSteps; step++) {
+    // Take over / Give back: wait here, visibly, until Ahmad hands it back.
+    while (hooks.isPaused?.() && !hooks.shouldStop()) await sleep(400);
     if (hooks.shouldStop()) { hooks.onStep("Stopped by you."); break; }
     const native = await browserState().catch(() => null);
     if (native?.stopped) { hooks.onStep("STOP pressed in the browser — task halted."); break; }
@@ -231,12 +253,20 @@ export async function runBrowserTask(task: string, hooks: AgentHooks, maxSteps =
         if (!approved) { hooks.onStep("You declined that click."); break; }
       }
       hooks.onStep(`Clicking ${act.ref} ${el?.text ?? ""}`);
+      await browserHighlight(act.ref, el?.text ?? "");
+      await sleep(650);
       const r = await browserClick(act.ref, el, approved);
       if (!r.ok) hooks.onStep(r.error ?? "Click failed.");
     } else if (act.action === "fill") {
       const el = snap?.elements.find((e) => e.ref === act.ref);
       if (el && isSensitiveField(el)) { hooks.onStep("Refused to fill a password/card/code field."); break; }
+      if (decision(getMode(), "browse") === "ask" &&
+          !(await hooks.approve(`Fill ${el?.label || act.ref} with “${scrubSecrets(act.value)}”?`))) {
+        hooks.onStep("You declined that fill."); break;
+      }
       hooks.onStep(`Filling ${el?.label || act.ref}`);
+      await browserHighlight(act.ref, el?.label ?? "");
+      await sleep(650);
       const r = await browserFill(act.ref, act.value, el);
       if (!r.ok) hooks.onStep(r.error ?? "Fill failed.");
     } else if (act.action === "scroll") {
