@@ -32,7 +32,7 @@ it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
   expect(names).toEqual(['AI and keys', 'Your PC', 'Voice and language', 'Conversation', 'Design', 'About and help']);
-  for (const now of ['Add a free key', 'Female, English (UK) — default', 'Short replies, calls you sir', 'Docktron chat, Docktron teal', 'Version 1.0.6']) expect(menu).toContain(now);
+  for (const now of ['Add a free key', 'Female, English (UK) — default', 'Short replies, calls you sir', 'Core: Dot Core, Docktron teal', 'Version 1.0.6']) expect(menu).toContain(now);
 });
 
 it('marks About and help when a new version is out', () => {

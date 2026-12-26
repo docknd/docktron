@@ -298,15 +298,21 @@ export function AgentBrowserPanel() {
 
       <div ref={pageRef} role="region" aria-label="Live web page Docktron is browsing"
         style={{
-          marginTop: 12, height: "min(52vh, 540px)", minHeight: 300, borderRadius: 12,
-          border: `2px solid ${paused ? "#b7791f" : "var(--color-accent)"}`,
-          background: "#0b3b39", color: "#c9d8d2", display: "grid", placeItems: "center",
+          marginTop: 12, height: "min(52vh, 540px)", minHeight: 300, borderRadius: 20,
+          border: `1.5px solid ${paused ? "#f5a524" : "rgba(94,234,212,.65)"}`,
+          boxShadow: paused ? "0 0 0 1px rgba(245,165,36,.25), 0 18px 50px rgba(0,0,0,.5)"
+            : "0 0 0 1px rgba(46,230,168,.18), 0 0 34px rgba(46,230,168,.14), 0 18px 50px rgba(0,0,0,.5)",
+          background: "radial-gradient(90% 80% at 50% 0%, rgba(20,184,166,.22), transparent 60%), linear-gradient(180deg,#03161d,#020a10)",
+          color: "#c9e8dd", display: "grid", placeItems: "center",
           textAlign: "center", padding: 18, boxSizing: "border-box", overflow: "hidden",
         }}>
-        <p style={{ margin: 0, fontSize: 15 }}>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55, maxWidth: "42ch" }}>
+          <strong style={{ display: "block", letterSpacing: ".22em", fontSize: 12, color: "#5eead4", marginBottom: 8 }}>
+            {paused ? "● PAUSED — YOU HAVE THE PAGE" : "● LIVE PAGE"}
+          </strong>
           {paused
-            ? "PAUSED — you have the page. Tap and type in it, then Give back."
-            : "The live page appears here. Ask in Chat (“search for…”, “open…”, “check the price of…”) or type an address above."}
+            ? "Tap and type in the page, then Give back to Docktron."
+            : "The live page appears here while Docktron browses. Ask the core (“search for…”, “open…”, “check the price of…”) or type an address above — watch every step, Take over any time."}
         </p>
       </div>
 
@@ -327,7 +333,9 @@ export function AgentBrowserPanel() {
 
       {approval ? (
         <div ref={approvalRef} role="alertdialog" aria-label="Approval needed" style={{
-          border: "2px solid var(--color-accent)", borderRadius: 12, padding: 14, marginTop: 12,
+          border: "1.5px solid rgba(167,139,250,.75)", borderRadius: 18, padding: 16, marginTop: 12,
+          background: "linear-gradient(150deg, rgba(124,92,255,.20), rgba(10,24,40,.65))",
+          boxShadow: "0 0 28px rgba(124,92,255,.22)", backdropFilter: "blur(12px)",
         }}>
           <p style={{ margin: "0 0 10px", fontSize: 15 }}><strong>Approval needed:</strong> {approval.what}</p>
           <Row>
@@ -338,10 +346,12 @@ export function AgentBrowserPanel() {
       ) : null}
 
       <div aria-live="polite" aria-label="Browsing step log" style={{
-        marginTop: 12, border: "1px solid var(--color-border)", borderRadius: 12,
-        padding: "10px 14px", maxHeight: 190, overflowY: "auto",
+        marginTop: 12, border: "1px solid rgba(94,234,212,.25)", borderRadius: 18,
+        background: "linear-gradient(160deg, rgba(8,34,44,.72), rgba(3,14,22,.72))",
+        boxShadow: "inset 0 1px 0 rgba(190,255,235,.07), 0 14px 36px rgba(0,0,0,.4)",
+        padding: "12px 16px", maxHeight: 210, overflowY: "auto",
       }}>
-        <strong style={{ fontSize: 14 }}>Steps {running ? "(working — watch the page)" : ""}</strong>
+        <strong style={{ fontSize: 12, letterSpacing: ".2em", color: "#5eead4" }}>STEP LOG {running ? "· WORKING — WATCH THE PAGE" : ""}</strong>
         {steps.length === 0
           ? <Note>Every opening, snapshot, click and fill will be listed here and flashed on the page.</Note>
           : <ol style={{ margin: "8px 0 0", paddingLeft: 20, fontSize: 13 }}>
