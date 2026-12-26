@@ -16,6 +16,7 @@ import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.google.ai.edge.litertlm.Backend
@@ -60,6 +61,12 @@ class GemmaArgs {
     var image: String = "" // base64 JPEG
     lateinit var onData: Channel
 }
+
+@InvokeArg
+class LitertDownloadArgs { var url: String = ""; var name: String = ""; var sha256: String = ""; var token: String = "" }
+
+@InvokeArg
+class LitertNameArgs { var name: String = "" }
 
 @InvokeArg
 class OpenArgs {
@@ -132,7 +139,15 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     // ---------------------------------------------------------------- gemma
     private val prefs = activity.getSharedPreferences("gemma", Context.MODE_PRIVATE)
     private val downloads = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    private val model get() = File(activity.getExternalFilesDir(null), "gemma.litertlm")
+    private val litertDir get() = File(activity.getExternalFilesDir(null), "models").apply { mkdirs() }
+    private val model: File get() {
+        val sel = prefs.getString("litert_selected", "") ?: ""
+        val f = File(litertDir, File(sel).name)
+        return if (sel.isNotBlank() && f.exists()) f else File(activity.getExternalFilesDir(null), "gemma.litertlm")
+    }
+    @Volatile private var dlName: String = ""
+    @Volatile private var dlBytes: Long = 0
+    @Volatile private var dlTotal: Long = 0
     /** Android may save it as gemma-1.part, after a restart for example: clear them all, or 2.5 GB stays behind. */
     private fun clearParts() = activity.getExternalFilesDir(null)?.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
     private val lock = Any()
@@ -288,6 +303,78 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 checking = false
             }
         }
+    }
+
+
+    // ------------------------------------------------- LiteRT-LM any model
+    @Command
+    fun litertdownload(invoke: Invoke) {
+        val args = invoke.parseArgs(LitertDownloadArgs::class.java)
+        val name = File(args.name.trim()).name
+        if (!name.endsWith(".litertlm", ignoreCase = true)) return invoke.reject("LiteRT-LM model file must end in .litertlm")
+        if (!args.url.startsWith("https://")) return invoke.reject("Model address must start with https://")
+        work.execute {
+            val target = File(litertDir, name); val part = File(litertDir, "$name.part")
+            var conn: HttpURLConnection? = null
+            try {
+                dlName = name; dlBytes = if (part.exists()) part.length() else 0; dlTotal = 0
+                conn = URL(args.url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 20_000; conn.readTimeout = 120_000; conn.instanceFollowRedirects = true
+                conn.setRequestProperty("User-Agent", "Docktron")
+                if (args.token.isNotBlank() && conn.url.host.endsWith("huggingface.co"))
+                    conn.setRequestProperty("Authorization", "Bearer ${args.token}")
+                if (dlBytes > 0) conn.setRequestProperty("Range", "bytes=$dlBytes-")
+                val code = conn.responseCode
+                if (code == 401 || code == 403) return@execute invoke.reject("Gated model: accept its licence on Hugging Face and paste your HF token in Model manager, then retry.")
+                if (code !in 200..299) return@execute invoke.reject("Download failed ($code). Check the link and try again.")
+                val append = code == 206 && dlBytes > 0; if (!append) dlBytes = 0
+                dlTotal = dlBytes + conn.contentLengthLong.coerceAtLeast(0)
+                conn.inputStream.use { input -> java.io.FileOutputStream(part, append).use { out ->
+                    val buf = ByteArray(128 * 1024)
+                    while (true) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); dlBytes += n }
+                } }
+                if (args.sha256.isNotBlank()) {
+                    val sha = MessageDigest.getInstance("SHA-256")
+                    part.inputStream().use { f -> val buf = ByteArray(1 shl 20); while (true) { val n = f.read(buf); if (n < 0) break; sha.update(buf, 0, n) } }
+                    if (!sha.digest().joinToString("") { "%02x".format(it) }.equals(args.sha256, ignoreCase = true)) {
+                        part.delete(); return@execute invoke.reject("Download did not match its SHA-256 — deleted. Try again on Wi-Fi.")
+                    }
+                }
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) { part.copyTo(target, overwrite = true); part.delete() }
+                synchronized(lock) { engine?.close(); engine = null }
+                prefs.edit().putString("litert_selected", name).apply()
+                invoke.resolve(JSObject().apply { put("ok", true); put("name", name); put("bytes", dlBytes) })
+            } catch (e: Exception) {
+                invoke.reject("Download stopped — tap Download again to resume. (${e.javaClass.simpleName})")
+            } finally { conn?.disconnect(); dlName = "" }
+        }
+    }
+
+    @Command
+    fun litertstatus(invoke: Invoke) {
+        val names = litertDir.listFiles()?.filter { it.isFile && it.name.endsWith(".litertlm", true) }?.map { it.name }?.sorted() ?: emptyList()
+        invoke.resolve(JSObject().apply {
+            put("models", JSArray().apply { names.forEach { put(it) } })
+            put("selected", prefs.getString("litert_selected", "") ?: "")
+            put("downloading", dlName); put("downloadedBytes", dlBytes); put("totalBytes", dlTotal)
+        })
+    }
+
+    @Command
+    fun litertselect(invoke: Invoke) {
+        val name = File(invoke.parseArgs(LitertNameArgs::class.java).name.trim()).name
+        work.execute { synchronized(lock) { engine?.close(); engine = null }
+            prefs.edit().putString("litert_selected", name).apply(); invoke.resolve() }
+    }
+
+    @Command
+    fun litertdelete(invoke: Invoke) {
+        val name = File(invoke.parseArgs(LitertNameArgs::class.java).name.trim()).name
+        work.execute { synchronized(lock) { engine?.close(); engine = null }
+            File(litertDir, name).delete(); File(litertDir, "$name.part").delete()
+            if (prefs.getString("litert_selected", "") == name) prefs.edit().remove("litert_selected").apply()
+            invoke.resolve() }
     }
 
     @Command
