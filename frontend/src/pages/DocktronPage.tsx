@@ -27,11 +27,11 @@ export type DocktronTab = (typeof DOCKTRON_TABS)[number]["id"];
 const HOME_CARDS: {
   icon: string; title: string; blurb: string; tab: DocktronTab; section?: string;
 }[] = [
+  { icon: "🧠", title: "Models — GGUF · LiteRT-LM · Hugging Face", blurb: "Model Manager: download GGUF or LiteRT-LM models, or paste a Hugging Face link.", tab: "voice", section: "models" },
   { icon: "🌐", title: "Browser", blurb: "Docktron opens pages, reads them, clicks and fills forms for you.", tab: "browser" },
   { icon: "✦", title: "Essentials", blurb: "Setup, updates, backup, permissions and what's new.", tab: "essentials" },
   { icon: "🫧", title: "Bubble chat", blurb: "A floating mini-chat over any app — ask without leaving what you're doing.", tab: "presence", section: "bubble" },
   { icon: "🎙️", title: "Wake word", blurb: "Say the wake phrase to start talking. Opt-in; uses battery while listening.", tab: "voice", section: "wake" },
-  { icon: "🧠", title: "Models (GGUF)", blurb: "Download and chat with on-device GGUF models, next to Gemma.", tab: "voice", section: "models" },
   { icon: "🔌", title: "Connectors", blurb: "GitHub, Drive, Gmail, Home Assistant and more — guided setup, test each one.", tab: "connectors", section: "connectors" },
   { icon: "⏰", title: "Reminders", blurb: "Routines with exact reminders that fire on time, not “about then”.", tab: "browser", section: "routines" },
   { icon: "🧩", title: "Widget", blurb: "Put Docktron on your home screen — how to add the widget.", tab: "essentials", section: "widget" },
