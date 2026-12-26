@@ -1,6 +1,11 @@
 package com.docknd.docktron
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.pm.ServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -77,7 +82,42 @@ class BubbleService : Service() {
         }
         if (bubble == null) showBubble() else refreshTitle()
         running = true
+        startAsForeground()
         return START_STICKY
+    }
+
+    /**
+     * v0.6.0: run as a sticky foreground service (specialUse) with a visible
+     * notification, so the bubble survives the main app being closed/swiped
+     * away. If Android refuses (background-start limits), keep the old
+     * behaviour rather than crashing.
+     */
+    private fun startAsForeground() {
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Docktron bubble", NotificationManager.IMPORTANCE_LOW)
+            )
+            val open = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = Notification.Builder(this, CHANNEL)
+                .setContentTitle("${assistantName()} bubble is on")
+                .setContentText("Tap the floating D to chat. Long-press it to hide.")
+                .setSmallIcon(android.R.drawable.sym_def_app_icon)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            // Foreground start refused: bubble still shows for this session.
+        }
     }
 
     // ------------------------------------------------------------ config
@@ -514,6 +554,8 @@ class BubbleService : Service() {
 
     companion object {
         const val ACTION_HIDE = "com.docknd.docktron.BUBBLE_HIDE"
+        const val CHANNEL = "docktron_bubble"
+        const val NOTIFICATION_ID = 6101
         @Volatile var running: Boolean = false
 
         const val PREFS = "docktron_bubble"

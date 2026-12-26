@@ -14,3 +14,14 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+
+# v0.6.0: the shipped APK is built with the debug profile, so make that
+# profile fast and small: optimised, no debug info, stripped symbols.
+[profile.dev]
+opt-level = 2
+debug = false
+strip = "symbols"
+
+[profile.release]
+opt-level = 3
+strip = "symbols"

@@ -33,7 +33,7 @@ export function brainStatus(
   if (clouds.length && gemmaState === "ready")
     return { ready: true, label: `${clouds[0]} · ready`, detail: `${clouds.join(", ")} can answer, and Gemma on this phone steps in offline.`, clouds, gemma: gemmaState };
   if (clouds.length)
-    return { ready: true, label: `${clouds[0]} · ready`, detail: `${clouds.join(", ")} can answer. Add Gemma or a GGUF model to also work offline.`, clouds, gemma: gemmaState };
+    return { ready: true, label: `${clouds[0]} · ready`, detail: `${clouds.join(", ")} can answer. Add a small on-device model to also work offline.`, clouds, gemma: gemmaState };
   if (gemmaState === "ready")
     return { ready: true, label: "Gemma on this phone", detail: "Gemma runs on this phone: private, no key, works offline.", clouds, gemma: gemmaState };
   if (gemmaState === "loading" || gemmaState === "waiting" || gemmaState === "checking")
@@ -45,15 +45,15 @@ export function brainStatus(
     };
   if (ggufModels.length)
     return {
-      ready: false,
-      label: "GGUF model on this phone",
-      detail: `A GGUF model (${ggufModels[0]}) is downloaded and can chat in Essentials, Voice & models. For main chat, download Gemma or add a free AI key.`,
+      ready: true,
+      label: "On-device model ready",
+      detail: `${ggufModels.join(", ")} downloaded on this phone — Chat answers offline with no key. If a model fails, Docktron falls back to the smallest one, then instant commands.`,
       clouds, gemma: gemmaState,
     };
   return {
     ready: false,
     label: "No brain yet",
-    detail: "Docktron has no AI to answer with yet. Tap Fix and choose one: download Gemma or a GGUF model to run on this phone, or add a free AI key. Instant commands (alarms, timers, torch, volume, remember…) already work with no brain.",
+    detail: "Docktron has no AI to answer with yet. Tap Fix: the model tier that fits this phone is suggested first (small download, offline), or add a free AI key. Instant commands (alarms, timers, torch, volume, remember…) already work with no brain.",
     clouds, gemma: gemmaState,
   };
 }
@@ -61,7 +61,7 @@ export function brainStatus(
 /** Why a chat turn failed, with the way out. Replaces any dead-end message. */
 export function failureExplanation(reasons: string[]): string {
   const why = [...new Set(reasons.filter(Boolean))].join(" ");
-  return `${why ? `${why} ` : "That did not get an answer. "}Tap Fix to check your brain setup — add another free key, download Gemma or a GGUF model for offline answers, or link your PC. Instant commands still work meanwhile.`;
+  return `${why ? `${why} ` : "That did not get an answer. "}Tap Fix to check your brain setup — download the small model tier for this phone, add a free key, or link your PC. Instant commands still work meanwhile.`;
 }
 
 const GREETING = /^(hi|hello|hey|yo|good (morning|afternoon|evening)|salaam|salam|assalamu alaikum)[!. ]*$/i;

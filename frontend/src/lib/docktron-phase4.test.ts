@@ -60,7 +60,8 @@ describe("docktron providers/pals/models", () => {
     expect(activePal()).toBeNull();
     const gguf = MODEL_CATALOGUE.filter((m) => m.engine === "GGUF");
     expect(gguf.every((m) => m.availableNow)).toBe(true); // v0.3.0: GGUF engine shipped
-    expect(ramFit(MODEL_CATALOGUE[0], 12)).toBe("fits");
-    expect(ramFit(MODEL_CATALOGUE[0], 4)).toBe("too big");
+    const gemma = MODEL_CATALOGUE.find((m) => m.tier === "flagship")!;
+    expect(ramFit(gemma, 12)).toBe("fits");
+    expect(ramFit(gemma, 4)).toBe("too big");
   });
 });

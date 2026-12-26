@@ -2,6 +2,7 @@ package com.docknd.docktron
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -59,6 +60,8 @@ class WakeArgs {
 class GgufDownloadArgs {
     var url: String = ""
     var name: String = ""
+    var sha256: String = "" // published hash of the exact file; "" = no check
+    var sizeBytes: Long = 0 // exact expected size; 0 = unknown
 }
 
 @InvokeArg
@@ -109,6 +112,11 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
     private val ggufWork = Executors.newSingleThreadExecutor()
     private val ggufLock = Any()
     @Volatile private var loadedModel: String = ""
+    // Live GGUF download progress, polled by the model manager (v0.6.0).
+    @Volatile private var dlName: String = ""
+    @Volatile private var dlDone: Long = 0
+    @Volatile private var dlTotal: Long = 0
+    @Volatile private var dlState: String = "idle"
     @Volatile private var pendingWakePhrase: String = WakeService.DEFAULT_PHRASE
     @Volatile private var pendingWakeEngine: String = WakeService.ENGINE_KWS
     @Volatile private var pendingWakeSensitivity: Float = 0.5f
@@ -342,6 +350,63 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             ?.sorted()
             ?: emptyList()
 
+    /** Real device RAM + installed app size, for model tiers and the self-test. */
+    @Command
+    fun deviceInfo(invoke: Invoke) {
+        val info = ActivityManager.MemoryInfo().also {
+            (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+        }
+        val appBytes = try {
+            File(activity.applicationInfo.sourceDir).length()
+        } catch (_: Exception) { 0L }
+        invoke.resolve(JSObject().apply {
+            put("totalRamBytes", info.totalMem)
+            put("availRamBytes", info.availMem)
+            put("lowMemory", info.lowMemory)
+            put("appBytes", appBytes)
+            put("freeBytes", activity.filesDir.usableSpace)
+        })
+    }
+
+    @Command
+    fun ggufProgress(invoke: Invoke) {
+        invoke.resolve(JSObject().apply {
+            put("name", dlName)
+            put("downloaded", dlDone)
+            put("total", dlTotal)
+            put("state", dlState)
+        })
+    }
+
+    /** Hot-swap: load a downloaded model now, unloading the previous one. */
+    @Command
+    fun ggufLoad(invoke: Invoke) {
+        val args = invoke.parseArgs(GgufNameArgs::class.java)
+        val name = safeModelName(args.name) ?: return invoke.reject("Model needs a name")
+        ggufWork.execute {
+            synchronized(ggufLock) {
+                try {
+                    val file = File(modelsDir(), name)
+                    if (!file.exists()) return@execute invoke.reject("That model is not downloaded yet")
+                    if (loadedModel != name) {
+                        if (!LlamaBridge.initGenerateModel(file.absolutePath)) {
+                            loadedModel = ""
+                            return@execute invoke.reject("That model couldn't load on this phone. Try a smaller one — instant commands still work.")
+                        }
+                        loadedModel = name
+                        activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE).edit()
+                            .putString(KEY_LAST_MODEL, name).apply()
+                    }
+                    invoke.resolve(JSObject().apply { put("ok", true); put("loaded", name) })
+                } catch (e: Throwable) {
+                    // OutOfMemoryError is an Error, not an Exception: catch both.
+                    loadedModel = ""
+                    invoke.reject("That model ran out of memory on this phone. Try a smaller one — instant commands still work.")
+                }
+            }
+        }
+    }
+
     @Command
     fun ggufDownload(invoke: Invoke) {
         val args = invoke.parseArgs(GgufDownloadArgs::class.java)
@@ -350,6 +415,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         if (uri.scheme != "https" && uri.scheme != "http") {
             return invoke.reject("Model address must start with https://")
         }
+        dlName = name; dlDone = 0; dlTotal = args.sizeBytes; dlState = "downloading"
         ggufWork.execute {
             val target = File(modelsDir(), name)
             val part = File(modelsDir(), "$name.part")
@@ -365,7 +431,9 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
                     part.delete()
                     return@execute invoke.reject("Download failed ($code)")
                 }
+                if (dlTotal <= 0) dlTotal = conn.contentLengthLong.coerceAtLeast(0)
                 var bytes = 0L
+                val digest = MessageDigest.getInstance("SHA-256")
                 conn.inputStream.use { input ->
                     part.outputStream().use { output ->
                         val buffer = ByteArray(128 * 1024)
@@ -373,8 +441,22 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
                             bytes += read
+                            dlDone = bytes
                         }
+                    }
+                }
+                // Only the exact published file is ever loaded (v0.6.0).
+                if (args.sizeBytes > 0 && bytes != args.sizeBytes) {
+                    part.delete(); dlState = "failed"
+                    return@execute invoke.reject("Download was incomplete ($bytes of ${args.sizeBytes} bytes). Try again on Wi-Fi.")
+                }
+                if (args.sha256.isNotBlank()) {
+                    val got = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!got.equals(args.sha256, ignoreCase = true)) {
+                        part.delete(); dlState = "failed"
+                        return@execute invoke.reject("Download did not match its published checksum, so it was deleted. Try again on Wi-Fi.")
                     }
                 }
                 if (target.exists()) target.delete()
@@ -385,13 +467,15 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
                 activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE).edit()
                     .putString(KEY_LAST_MODEL, name)
                     .apply()
+                dlState = "done"
                 invoke.resolve(JSObject().apply {
                     put("ok", true)
                     put("bytes", bytes)
                     put("name", name)
+                    put("verified", args.sha256.isNotBlank())
                 })
             } catch (e: Exception) {
-                part.delete()
+                part.delete(); dlState = "failed"
                 invoke.reject("Download stopped. Check your internet and try again.")
             } finally {
                 conn?.disconnect()
@@ -445,8 +529,11 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
                         put("text", text.trim())
                         put("model", name)
                     })
-                } catch (e: Exception) {
-                    invoke.reject("The on-phone model couldn't answer. Try a smaller GGUF model.")
+                } catch (e: Throwable) {
+                    // Includes OutOfMemoryError: unload and say so plainly.
+                    // The caller falls back to the smallest downloaded model.
+                    loadedModel = ""
+                    invoke.reject("The on-phone model ran out of memory or couldn't answer on this phone.")
                 }
             }
         }

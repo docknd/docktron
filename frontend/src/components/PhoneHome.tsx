@@ -6,7 +6,7 @@
 // Browser and Essentials embed the existing hub panels, so nothing from
 // v0.1–v0.3.1 is removed or buried: every feature is one or two taps away,
 // and the self-test lists each one with a tap-to-open row.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, lazy, memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -18,13 +18,16 @@ import { brainStatus, verdictLabel, type SelfTestVerdict } from "../lib/docktron
 import { getAssistantName, getMode } from "../lib/docktron-safety";
 import type { PhoneLink } from "../lib/phone";
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from "./PhoneSetup";
-import { Phase1Panel } from "./docktron/Phase1Panel";
-import { Phase2Panel } from "./docktron/Phase2Panel";
-import { Phase3Panel } from "./docktron/Phase3Panel";
-import { Phase4Panel } from "./docktron/Phase4Panel";
-import { Phase5Panel } from "./docktron/Phase5Panel";
-import { EssentialsPanel } from "./docktron/EssentialsPanel";
-import { BusinessPanel } from "./docktron/BusinessPanel";
+// v0.6.0 speed: heavy panels load on first open, not at cold start, so Chat
+// appears sooner. Every panel is still one tap away in the bottom bar.
+const Phase1Panel = lazy(() => import("./docktron/Phase1Panel").then((m) => ({ default: m.Phase1Panel })));
+const Phase2Panel = lazy(() => import("./docktron/Phase2Panel").then((m) => ({ default: m.Phase2Panel })));
+const Phase3Panel = lazy(() => import("./docktron/Phase3Panel").then((m) => ({ default: m.Phase3Panel })));
+const Phase4Panel = lazy(() => import("./docktron/Phase4Panel").then((m) => ({ default: m.Phase4Panel })));
+const Phase5Panel = lazy(() => import("./docktron/Phase5Panel").then((m) => ({ default: m.Phase5Panel })));
+const EssentialsPanel = lazy(() => import("./docktron/EssentialsPanel").then((m) => ({ default: m.EssentialsPanel })));
+const BusinessPanel = lazy(() => import("./docktron/BusinessPanel").then((m) => ({ default: m.BusinessPanel })));
+const PanelFallback = () => <p className="dh-sub" role="status">Opening…</p>;
 import { browserState, isBlockedSite } from "../lib/docktron-agent-browser";
 import {
   BROWSER_RESULT_EVENT, lastBrowserResult, parseBrowserIntent, queueBrowserTask,
@@ -34,7 +37,9 @@ import { connectorStatusList } from "../lib/docktron-connectors";
 import { HONEST_LIMITS, loadBiz, pendingApprovals } from "../lib/docktron-business";
 import { importDocumentFile, listDocs, listFacts } from "../lib/docktron-memory";
 import { widgetBrief } from "../lib/docktron-native";
-import { MODEL_CATALOGUE, ggufChat, ggufDownload, ggufStatus, listPals, listProviders } from "../lib/docktron-providers-pals";
+import { ggufStatus, listPals, listProviders } from "../lib/docktron-providers-pals";
+import { deviceInfo, formatBytes, ggufChatWithFallback, recommendedModel } from "../lib/docktron-models";
+import { ModelTiers } from "./ModelTiers";
 import { exactAlarmStatus, listRoutines } from "../lib/docktron-routines";
 import { assistantStatus, getVoiceSettings, listNativeVoices, wakeStatus } from "../lib/docktron-voice";
 import { pilotState } from "../lib/pilot";
@@ -117,6 +122,7 @@ export function PhoneHome(p: {
     return () => window.removeEventListener(BROWSER_RESULT_EVENT, onResult);
   }, []);
   const [fileNote, setFileNote] = useState("");
+  const [shownLines, setShownLines] = useState(60);
   const gemma = useGemma();
   const status = brainStatus(p.link, gemma, p.linked, ggufModels);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -264,15 +270,19 @@ export function PhoneHome(p: {
                     <h1>Hi, I'm {name}.</h1>
                     <p>Ask me anything, talk to me, show me something with the camera, or add a photo or document. Everything Docktron does is in the bar below — nothing is hidden.</p>
                   </div>
-                ) : [...p.log, ...browserLines].map((l, i) => (
-                  <div key={i} className={`dh-msg dh-${l.role}`}>
-                    {l.role === "docktron" && <div className="dh-avatar sm" aria-hidden>{name.slice(0, 1).toUpperCase()}</div>}
-                    <div className="dh-bubble">
-                      <p>{l.text || "···"}</p>
-                      {l.fix && <button type="button" className="dh-fix" onClick={openBrain}>Fix my brain setup</button>}
-                    </div>
-                  </div>
-                ))}
+                ) : (
+                  <>
+                    {p.log.length + browserLines.length > shownLines && (
+                      <button type="button" className="dh-pill" style={{ alignSelf: "center" }}
+                        onClick={() => setShownLines((n) => n + 120)}>
+                        Show earlier messages ({p.log.length + browserLines.length - shownLines} more)
+                      </button>
+                    )}
+                    {[...p.log, ...browserLines].slice(-shownLines).map((l, i) => (
+                      <ChatLine key={`${l.meta ?? ""}-${i}-${l.text.slice(0, 24)}`} line={l} name={name} onFix={openBrain} />
+                    ))}
+                  </>
+                )}
                 {p.heard && <p className="dh-heard">“{p.heard}”</p>}
               </div>
 
@@ -325,7 +335,7 @@ export function PhoneHome(p: {
             <section className="dh-page" aria-label="Browser">
               <h1 className="dh-title">Browser</h1>
               <p className="dh-sub">Watch {name} browse: the live page is right here, with its address bar, step log, Take over / Give back and STOP. Ask in Chat — “search for…”, “open…”, “check the price of…” — and the answer comes back with sources. Memory, documents, routines and notifications live below too.</p>
-              <Phase2Panel />
+              <Suspense fallback={<PanelFallback />}><Phase2Panel /></Suspense>
             </section>
           )}
 
@@ -333,7 +343,7 @@ export function PhoneHome(p: {
             <section className="dh-page" aria-label="Business">
               <h1 className="dh-title">Business</h1>
               <p className="dh-sub">Daily brief, leads, scheduling, invoices, reviews, recurring jobs, team updates, branding, research, promos and admin — with every outgoing message and purchase held in the Approval Queue first. Purchases are prepare-only: you pay.</p>
-              <BusinessPanel onOpenBrowser={() => p.onTab("browser")} />
+              <Suspense fallback={<PanelFallback />}><BusinessPanel onOpenBrowser={() => p.onTab("browser")} /></Suspense>
             </section>
           )}
 
@@ -363,11 +373,11 @@ export function PhoneHome(p: {
                   </button>
                 ))}
               </div>
-              {section === "presence" && <Phase1Panel />}
-              {section === "connectors" && <Phase3Panel />}
-              {section === "voice" && <Phase4Panel />}
-              {section === "life" && <Phase5Panel />}
-              {section === "essentials" && <EssentialsPanel />}
+              {section === "presence" && <Suspense fallback={<PanelFallback />}><Phase1Panel /></Suspense>}
+              {section === "connectors" && <Suspense fallback={<PanelFallback />}><Phase3Panel /></Suspense>}
+              {section === "voice" && <Suspense fallback={<PanelFallback />}><Phase4Panel /></Suspense>}
+              {section === "life" && <Suspense fallback={<PanelFallback />}><Phase5Panel /></Suspense>}
+              {section === "essentials" && <Suspense fallback={<PanelFallback />}><EssentialsPanel /></Suspense>}
             </section>
           )}
 
@@ -420,6 +430,21 @@ export function PhoneHome(p: {
   );
 }
 
+// One chat row, memoised so streaming replies do not re-render the whole
+// thread; content-visibility in CSS keeps long threads scrolling smoothly.
+const ChatLine = memo(function ChatLine(p: { line: HomeLine; name: string; onFix: () => void }) {
+  const l = p.line;
+  return (
+    <div className={`dh-msg dh-${l.role}`}>
+      {l.role === "docktron" && <div className="dh-avatar sm" aria-hidden>{p.name.slice(0, 1).toUpperCase()}</div>}
+      <div className="dh-bubble">
+        <p>{l.text || "···"}</p>
+        {l.fix && <button type="button" className="dh-fix" onClick={p.onFix}>Fix my brain setup</button>}
+      </div>
+    </div>
+  );
+});
+
 // ------------------------------------------------------------ brain wizard
 function BrainWizard(p: {
   name: string; link: PhoneLink; gemma: GemmaState | null; linked: boolean; ggufModels: string[];
@@ -429,7 +454,6 @@ function BrainWizard(p: {
   const [choice, setChoice] = useState<"choose" | "device" | "key">("choose");
   const [test, setTest] = useState("");
   const [testing, setTesting] = useState(false);
-  const [ggufNote, setGgufNote] = useState("");
   const status = brainStatus(p.link, p.gemma, p.linked, p.ggufModels);
 
   const runTest = async () => {
@@ -453,8 +477,8 @@ function BrainWizard(p: {
         return;
       }
       if (p.ggufModels.length) {
-        const out = await ggufChat("Say OK in one word.");
-        setTest(out.trim() ? `✓ GGUF model answered on this phone: “${out.trim().slice(0, 80)}” (main chat still needs Gemma or a key)` : "✗ The GGUF model sent an empty reply.");
+        const out = await ggufChatWithFallback("Say OK in one word.");
+        setTest(`✓ ${out.model} answered on this phone: “${out.text.slice(0, 80)}”${out.fellBack ? " (fell back to the smallest model automatically)" : ""}`);
         return;
       }
       setTest("✗ Nothing to test yet — choose on-device or a provider key below first.");
@@ -482,7 +506,7 @@ function BrainWizard(p: {
         <div className="dh-cards one">
           <button type="button" className="dh-card" onClick={() => setChoice("device")}>
             <b><Smartphone size={19} aria-hidden /> On this phone</b>
-            <span>Download Gemma or a GGUF model. Private, no key, works offline. Gemma answers main chat; GGUF chats in Voice &amp; models.</span>
+            <span>Small models sized for this phone first — private, no key, works offline in main Chat. Gemma is an optional flagship for 8 GB+ phones.</span>
           </button>
           <button type="button" className="dh-card" onClick={() => setChoice("key")}>
             <b><KeyRound size={19} aria-hidden /> Provider key</b>
@@ -498,26 +522,16 @@ function BrainWizard(p: {
 
       {choice === "device" && (
         <div className="pu dh-pu">
-          <h2>Gemma on this phone</h2>
-          <GemmaStep link={p.link} gemma={p.gemma} onSave={p.onSaveLink} onDone={() => setChoice("choose")} />
-          <h2>GGUF models</h2>
-          <p>Smaller models that run on this phone via the model manager. Download on Wi-Fi.</p>
-          {MODEL_CATALOGUE.filter((m) => m.engine === "GGUF").map((m) => {
-            const have = p.ggufModels.some((f) => f === m.fileName);
-            return (
-              <div key={m.name} className="dh-row spread">
-                <span><b>{m.name}</b><small>{m.sizeGb} GB · needs about {m.minRamGb} GB RAM. {m.note}</small></span>
-                {have ? <span className="dh-yes">✓ Downloaded</span> : (
-                  <button type="button" className="dh-pill big" onClick={() => {
-                    setGgufNote(`Downloading ${m.name}… keep Docktron open on Wi-Fi.`);
-                    void ggufDownload(m).then(() => { setGgufNote(`${m.name} downloaded.`); p.refreshGguf(); })
-                      .catch((e) => setGgufNote(e instanceof Error ? e.message : "Download failed. Try again on Wi-Fi."));
-                  }}>Download</button>
-                )}
-              </div>
-            );
-          })}
-          {ggufNote && <p role="status">{ggufNote}</p>}
+          <h2>Models for this phone</h2>
+          <p>The tier that fits this phone is first. Every model shows its download size,
+            RAM needed and fit badge before you tap download. Downloads are checksum-verified.</p>
+          <ModelTiers ggufModels={p.ggufModels} refreshGguf={p.refreshGguf} gemma={p.gemma} compact />
+          {p.gemma?.state === "ready" && (
+            <>
+              <h2>Gemma is ready</h2>
+              <GemmaStep link={p.link} gemma={p.gemma} onSave={p.onSaveLink} onDone={() => setChoice("choose")} />
+            </>
+          )}
           <button type="button" className="dh-pill big" onClick={p.onModels}>Open the full model manager</button>
         </div>
       )}
@@ -546,7 +560,7 @@ function SelfTest(p: {
     setRunning(true);
     const status = brainStatus(p.link, p.gemma, p.linked, p.ggufModels);
     const safe = async <T,>(fn: () => Promise<T>): Promise<T | null> => { try { return await fn(); } catch { return null; } };
-    const [browser, bubble, pilot, wake, voices, exact, app, assistant, widgetOk] = await Promise.all([
+    const [browser, bubble, pilot, wake, voices, exact, app, assistant, widgetOk, device] = await Promise.all([
       safe(() => browserState()),
       safe(() => invoke<{ state: string }>("plugin:docktronbubble|state")),
       safe(() => pilotState()),
@@ -556,7 +570,10 @@ function SelfTest(p: {
       safe(() => phoneApp()),
       safe(() => assistantStatus()),
       safe(() => widgetBrief(p.name, "Self-test: widget bridge checked.")),
+      safe(() => deviceInfo()),
     ]);
+    const coldMs = Number(localStorage.getItem("docktron.coldStartMs") || 0);
+    const rec = recommendedModel(device?.ramGb ?? 0);
     const connectors = connectorStatusList();
     const configured = connectors.filter((c) => c.status === "configured").length;
     const voice = getVoiceSettings();
@@ -628,6 +645,14 @@ function SelfTest(p: {
       { group: "v0.5 — business", name: "Promos, captions, quotes, briefs, recaps, trackers", verdict: yes, detail: "Promo planner, 3 caption drafts, quote builder, client briefs/timelines, meeting recaps with actions, job tracker totals, deadline/vendor/COI tracker.", open: () => go("business") },
       { group: "v0.5 — business", name: "Connector centre grant/revoke + bank CSV read-only", verdict: yes, detail: "Each named connector granted/revoked by you with an honest yes/partial/no. Bank/card is read-only CSV import only; no training on your data, stored on this phone.", open: () => go("business") },
       { group: "v0.5 — business", name: "Honest no/partial: iMessage, WhatsApp, MyCo Pay, 50+ tools", verdict: part, detail: HONEST_LIMITS.map((x) => `${x.name}: ${x.verdict}`).join(" · ") + ". Full wording in Business, Honest limits.", open: () => go("business") },
+      // v0.6.0 speed + small-model tiers
+      { group: "v0.6 — speed & models", name: "Cold start (estimate)", verdict: coldMs > 0 ? yes : part, detail: coldMs > 0 ? `About ${(coldMs / 1000).toFixed(1)}s from app code starting to first screen on the last launch. Heavy panels now load only when opened. Tap to open Chat.` : "Measured on the next cold launch; heavy panels now load only when opened.", open: () => go("chat") },
+      { group: "v0.6 — speed & models", name: "App size on this phone", verdict: device?.appBytes ? yes : part, detail: device?.appBytes ? `Installed app file is ${formatBytes(device.appBytes)} (native code stripped and optimised in v0.6.0). Models are separate downloads you can delete.` : "App size is reported by the Android app; models are separate deletable downloads.", open: () => go("essentials", "voice") },
+      { group: "v0.6 — speed & models", name: "Device RAM + recommended model", verdict: device?.ramGb ? yes : part, detail: device?.ramGb ? `This phone: about ${device.ramGb.toFixed(1)} GB RAM. Recommended first: ${rec.name} (${rec.tierLabel}). Every model shows Fits your phone / Might be slow / Too big before download.` : "RAM could not be read here — set it by hand in the model manager; the Recommended tier is the safe default.", open: () => go("essentials", "voice") },
+      { group: "v0.6 — speed & models", name: "Small-model tiers (SmolLM2 / Qwen 0.5B / Qwen 1.5B)", verdict: p.ggufModels.length ? yes : part, detail: p.ggufModels.length ? `Downloaded: ${p.ggufModels.join(", ")}. Chat answers offline; delete or hot-swap in the model manager.` : "None downloaded yet — Brain setup suggests the tier for this phone first, with size + RAM shown before download.", open: p.onBrain },
+      { group: "v0.6 — speed & models", name: "Gemma flagship (optional, 8 GB+)", verdict: p.gemma?.state === "ready" ? yes : part, detail: p.gemma?.state === "ready" ? "Gemma downloaded and ready." : "Optional only, with a clear warning before its big download. The small tiers are the default.", open: () => go("essentials", "voice") },
+      { group: "v0.6 — speed & models", name: "Crash / out-of-memory fallback", verdict: yes, detail: "If a model fails, Docktron tries the smallest downloaded model, then instant commands, explains in plain words and logs it under Essentials, Last error.", open: () => go("essentials", "essentials") },
+      { group: "v0.6 — speed & models", name: "Background: bubble, wake word, Pilot survive closing the app", verdict: part, detail: "Wake word runs as a foreground service with a visible notification; the bubble is a sticky foreground service; Pilot is an accessibility service. Android can still stop background work — battery set to Unrestricted helps.", open: () => go("essentials", "presence") },
       { group: "v0.3 — hands & models", name: "Default assistant role", verdict: assistant?.held ? yes : part, detail: assistant?.held ? "Docktron is your default assistant." : "Optional: set Docktron as default assistant in Voice & models, so long-press home summons it.", open: () => go("essentials", "voice") },
     ]);
     setRunning(false);
@@ -690,7 +715,7 @@ const CSS = `
 .dh-empty{margin:auto;max-width:34ch;text-align:center}
 .dh-empty h1{margin:0 0 10px;font-size:30px;font-weight:650;letter-spacing:-.02em}
 .dh-empty p{margin:0;color:#c9d8d2;line-height:1.55}
-.dh-msg{display:flex;gap:9px;max-width:92%}
+.dh-msg{display:flex;gap:9px;max-width:92%;content-visibility:auto;contain-intrinsic-size:auto 72px}
 .dh-msg.dh-user{align-self:flex-end}
 .dh-msg.dh-docktron{align-self:flex-start}
 .dh-msg.dh-system{align-self:center;max-width:100%}
