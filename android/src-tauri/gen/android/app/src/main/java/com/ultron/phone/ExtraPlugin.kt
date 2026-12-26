@@ -273,9 +273,12 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         if (action == WakeService.PENDING_WAKE || action == WakeService.PENDING_ASSIST) {
             WakeService.pendingAction = ""
         }
+        val text = WakeService.pendingText
+        WakeService.pendingText = ""
         invoke.resolve(JSObject().apply {
             put("action", action)
             put("at", at)
+            put("text", text)
         })
     }
 

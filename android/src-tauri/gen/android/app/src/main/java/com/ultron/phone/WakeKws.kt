@@ -198,6 +198,12 @@ object WakeKws {
         if (bare.isNotBlank() && !phrase.trim().equals(bare, ignoreCase = true)) {
             keywordLine(context, bare, sensitivity)?.let { if (it !in lines) lines += it }
         }
+        // Phonetic variants: the BPE vocabulary splits DOCKTRON awkwardly, so
+        // also spot how it actually sounds. Tokens are checked against
+        // tokens.txt inside keywordLine (unknown pieces are dropped).
+        for (variant in listOf("HEY DOCK TRON", "HEY DOC TRON", "DOCK TRON")) {
+            keywordLine(context, variant, sensitivity)?.let { if (it !in lines) lines += it }
+        }
         if (lines.isEmpty()) return null
         val keywordsFile = File(dir, "keywords.txt")
         keywordsFile.writeText(lines.joinToString("\n", postfix = "\n"))

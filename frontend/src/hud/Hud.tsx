@@ -6,7 +6,7 @@ import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 type Msg = { role: 'user'|'docktron'; text: string };
 type Tel = Record<string, unknown>;
 const native = () => typeof window !== 'undefined' && !!(window as unknown as {__TAURI_INTERNALS__?:unknown}).__TAURI_INTERNALS__;
@@ -51,6 +51,14 @@ export default function Hud(){
   useEffect(()=>{ const f=()=>setLayout(layoutFor(innerWidth,innerHeight));
     addEventListener('resize',f); return ()=>removeEventListener('resize',f); },[]);
   useEffect(()=>{ const id=setInterval(()=>setNow(Date.now()),500); return ()=>clearInterval(id); },[]);
+  useEffect(()=>{ if(!native()) return;
+    const id=setInterval(()=>{ void inv<{action:string;text?:string}>('plugin:docktronextra|wakePending')
+      .then(r=>{ if(r.action==='wake'||r.action==='assist'){ setState('wake');
+        setCaption('Hey — I heard you.');
+        if(native()) void inv('plugin:docktronvoice|feedback').catch(()=>undefined);
+        if(r.text) void handle(r.text); else void listen(); } })
+      .catch(()=>undefined); },1500);
+    return ()=>clearInterval(id); });
   useEffect(()=>{ if(timerEnd&&now>=timerEnd){ setTimerEnd(0); say('Timer done.'); } },[now,timerEnd]);
 
   const say=useCallback(async(text:string)=>{
@@ -148,7 +156,15 @@ export default function Hud(){
       if(native()){ try{await inv('plugin:docktronbrowser|open',{url,manual:true});}catch(e){ setCaption('Browser: '+String(e)); } }
       await reply('Opening '+url,false); setState('idle'); return; }
     if(/\b(send|post|delete|buy|pay|whatsapp|text|message)\b/i.test(effective)&&!approval){
-      setApproval({text:effective,run:()=>{ setApproval(null); void handle('approved: '+effective); }});
+      setApproval({text:effective,run:()=>{ setApproval(null);
+        void (async()=>{ // VoiceID/PIN gate for sensitive actions only; casual chat stays open
+          if(native()&&store.get('voiceEnrolled')==='1'){
+            setCaption('Checking it is you — say a few words…');
+            try{ const v=await inv<{ok:boolean;score:number}>('plugin:docktronvoice|verifyVoice');
+              if(!v.ok){ setCaption(`Voice check failed (score ${v.score.toFixed(2)}). Nothing sent.`); setState('error'); return; }
+            }catch{ setCaption('Voice check unavailable. Nothing sent.'); return; }
+          }
+          void handle('approved: '+effective); })(); }});
       setCaption('Approval needed — check the card. Nothing sent yet.'); setState('idle'); return; }
     setState('thinking'); setCaption(image?'THINKING — looking at your photo…':'THINKING…');
     const out=await askBrain(effective.replace(/^approved:\s*/,''),image);
@@ -350,7 +366,7 @@ export default function Hud(){
             return 'Pilot speed: '+next+'. Touching the screen always pauses Pilot instantly.'; })}>Pilot speed: {pilotSpeed}</button>
           <button className="btn" onClick={()=>void settingsAction(async()=>{
             const r=await inv<{ok:boolean;said?:string}>('plugin:docktronvoice|enrolVoice');
-            return r.said||(r.ok?'Voice enrolled.':'Enrolment failed.'); })}>Enrol my voice (3 clips)</button>
+            if(r.ok) store.set('voiceEnrolled','1'); return r.said||(r.ok?'Voice enrolled.':'Enrolment failed.'); })}>Enrol my voice (3 clips)</button>
         </div>
         <h3>Free AI keys (optional, stored in Android Keystore)</h3>
         {(['google','nvidia','openrouter'] as const).map(id=>(

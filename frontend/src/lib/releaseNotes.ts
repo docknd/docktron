@@ -7,6 +7,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.1.0',
+    items: [
+      ['Hey Docktron, one stream', 'The wake word now runs on the same microphone stream as speech recognition — it hears the wake phrase, then your sentence, without ever closing and reopening the mic. It also listens for how the name sounds: Dock Tron, Doc Tron.'],
+      ['Voice ID for sensitive actions', 'Enrol three short clips in Settings. Sending, posting, Pilot and vault actions then check it is really you before they run; everyday chat stays open. The speaker model downloads once, checksum-checked.'],
+      ['Summon anywhere Android allows', 'Screen on, charging or app open for the wake word; screen-off summon via making Docktron your default assistant or the Quick Settings tile, in Settings.'],
+    ],
+  },
+  {
     version: '1.0.0',
     items: [
       ['Cockpit layouts', 'Phone, tablet portrait and tablet landscape each get their own stage: core and captions stay visible while the live browser page sits beside or below, with Take over, Give back and STOP always in reach. Rotate or fold and it rearranges itself.'],
