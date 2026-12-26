@@ -78,12 +78,13 @@ type Props = {
   onKey: (key: string) => Promise<boolean>;
   onSupport: () => void;
   updates: UpdateState;
+  onOpenModels: (section: string) => void;
 };
 
 export function PhoneSettings(p: Props) {
   const { page, onPage: go, settings: s, update, link } = p;
   const gemma = useGemma();
-  const openModels = () => { window.history.pushState(null, '', '/docktron?tab=voice&section=models'); window.dispatchEvent(new PopStateEvent('popstate')); };
+  const openModels = (section = 'models') => p.onOpenModels(section);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -109,7 +110,7 @@ export function PhoneSettings(p: Props) {
           <>
             <Card>
               <Row icon={KeyRound} name="AI and keys" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma on this phone' : 'Add a free key')} onClick={() => go('ai')} />
-              <Row icon={KeyRound} name="Models — GGUF · LiteRT-LM · Hugging Face" now="Download on-device models or paste a Hugging Face link" onClick={openModels} />
+              <Row icon={KeyRound} name="Models — GGUF · LiteRT-LM · Hugging Face" now="Download on-device models or paste a Hugging Face link" onClick={() => openModels()} />
               <Row icon={Monitor} name="Your PC" now={link.standalone ? 'Not used' : p.linked ? 'Linked' : link.address && link.key ? 'Not answering' : 'Not linked yet'} onClick={() => go('pc')} />
             </Card>
             <Card>
@@ -126,10 +127,10 @@ export function PhoneSettings(p: Props) {
         {page === 'ai' && (
           <>
             <Card>
-              <Row name="🧠 Models — GGUF · LiteRT-LM · Hugging Face link" now="Model Manager: on-device models, no key needed. Tap to open" onClick={openModels} />
-              <Row name="1 · GGUF models" now="Download and chat with GGUF models on this phone" onClick={openModels} />
-              <Row name="2 · LiteRT-LM models" now="Gemma and any .litertlm model" onClick={openModels} />
-              <Row name="3 · Hugging Face — paste a link" now="Paste a model link, pick a file, Docktron downloads it" onClick={openModels} />
+              <Row name="🧠 Models — GGUF · LiteRT-LM · Hugging Face link" now="Model Manager: on-device models, no key needed. Tap to open" onClick={() => openModels()} />
+              <Row name="1 · GGUF models" now="Download and chat with GGUF models on this phone" onClick={() => openModels('models-gguf')} />
+              <Row name="2 · LiteRT-LM models" now="Gemma and any .litertlm model" onClick={() => openModels('models-litert')} />
+              <Row name="3 · Hugging Face — paste a link" now="Paste a model link, pick a file, Docktron downloads it" onClick={() => openModels('models-hf')} />
             </Card>
             <div className="pu ps-pu"><KeyStep link={link} onSave={p.onSave} /></div>
             <Card>
