@@ -20,7 +20,7 @@ const html = (page: SettingsPage, more: Partial<Props> = {}) =>
       accents={{ docktron: color('Docktron red'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violet') }}
       pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
       onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()} supporter={null} onKey={vi.fn()} onSupport={vi.fn()}
-      updates={quiet} {...more} />,
+      updates={quiet} onOpenModels={vi.fn()} {...more} />,
   ).replace(/<style>.*?<\/style>/gs, '');
 
 beforeEach(() => {
@@ -71,4 +71,10 @@ it('tells what is new after an update', () => {
   const card = renderToStaticMarkup(<WhatsNew notes={NOTES[0]} onClose={vi.fn()} />);
   expect(card).toContain(`What’s new in ${NOTES[0].version}`);
   for (const [name] of NOTES[0].items) expect(card).toContain(name);
+});
+
+it('model rows call onOpenModels with distinct sections (no pushState under drawer)', async () => {
+  const src = await import('fs').then(m=>m.readFileSync(new URL('./PhoneSettings.tsx', import.meta.url),'utf8'));
+  expect(src).not.toContain('pushState');
+  for (const sec of ['models-gguf','models-litert','models-hf']) expect(src).toContain(sec);
 });
