@@ -2,7 +2,7 @@
 // AssistantPage keeps the engine (voice, Pilot, vision, wake); this is the
 // face: header with the editable assistant name, chat thread, composer
 // (text / voice / camera / files), suggestion chips, and a bottom bar
-// (Chat · Browser · Essentials · Settings) that is always visible.
+// (Chat · Browser · Business · Essentials · Settings) that is always visible.
 // Browser and Essentials embed the existing hub panels, so nothing from
 // v0.1–v0.3.1 is removed or buried: every feature is one or two taps away,
 // and the self-test lists each one with a tap-to-open row.
@@ -11,7 +11,7 @@ import { onBackButtonPress } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowLeft, ArrowUp, Camera, Check, ChevronRight, Crosshair, Globe, KeyRound,
-  MessageSquareText, Mic, Monitor, Paperclip, Settings2, Smartphone, Sparkles, Square, X,
+  Briefcase, MessageSquareText, Mic, Monitor, Paperclip, Settings2, Smartphone, Sparkles, Square, X,
 } from "lucide-react";
 import { answer, routes as brainRoutes, pcKeys, why, type GemmaState } from "../lib/brain";
 import { brainStatus, verdictLabel, type SelfTestVerdict } from "../lib/docktron-home";
@@ -24,12 +24,14 @@ import { Phase3Panel } from "./docktron/Phase3Panel";
 import { Phase4Panel } from "./docktron/Phase4Panel";
 import { Phase5Panel } from "./docktron/Phase5Panel";
 import { EssentialsPanel } from "./docktron/EssentialsPanel";
+import { BusinessPanel } from "./docktron/BusinessPanel";
 import { browserState, isBlockedSite } from "../lib/docktron-agent-browser";
 import {
   BROWSER_RESULT_EVENT, lastBrowserResult, parseBrowserIntent, queueBrowserTask,
   resultForChat, sensitiveTaskRefusal, type BrowserResult,
 } from "../lib/docktron-visible-browser";
 import { connectorStatusList } from "../lib/docktron-connectors";
+import { HONEST_LIMITS, loadBiz, pendingApprovals } from "../lib/docktron-business";
 import { importDocumentFile, listDocs, listFacts } from "../lib/docktron-memory";
 import { widgetBrief } from "../lib/docktron-native";
 import { MODEL_CATALOGUE, ggufChat, ggufDownload, ggufStatus, listPals, listProviders } from "../lib/docktron-providers-pals";
@@ -50,7 +52,7 @@ export function useBack(open: boolean, closeTop: () => void) {
   }, [open]);
 }
 
-export type HomeTab = "chat" | "browser" | "essentials" | "settings";
+export type HomeTab = "chat" | "browser" | "business" | "essentials" | "settings";
 export type HomeLine = { role: "user" | "docktron" | "system"; text: string; meta?: string; fix?: boolean };
 type Section = "home" | "presence" | "connectors" | "voice" | "life" | "essentials";
 type View = "main" | "brain" | "selftest";
@@ -279,6 +281,7 @@ export function PhoneHome(p: {
                 <button type="button" onClick={() => askOrBrowse("Search for today's top news")}>Search the web</button>
                 <button type="button" onClick={() => openSection("voice")}>Wake word &amp; models</button>
                 <button type="button" onClick={() => p.onTab("browser")}>Browse for me</button>
+                <button type="button" onClick={() => p.onTab("business")}>Business &amp; approvals</button>
               </div>
 
               {attachment && (
@@ -326,6 +329,14 @@ export function PhoneHome(p: {
             </section>
           )}
 
+          {p.tab === "business" && (
+            <section className="dh-page" aria-label="Business">
+              <h1 className="dh-title">Business</h1>
+              <p className="dh-sub">Daily brief, leads, scheduling, invoices, reviews, recurring jobs, team updates, branding, research, promos and admin — with every outgoing message and purchase held in the Approval Queue first. Purchases are prepare-only: you pay.</p>
+              <BusinessPanel onOpenBrowser={() => p.onTab("browser")} />
+            </section>
+          )}
+
           {p.tab === "essentials" && (
             <section className="dh-page" aria-label="Essentials">
               <h1 className="dh-title">Essentials</h1>
@@ -333,6 +344,9 @@ export function PhoneHome(p: {
               <div className="dh-cards">
                 <button type="button" className="dh-card hero" onClick={() => setView("selftest")}>
                   <b>✓ Self-test</b><span>Every feature: yes, no or partial — tap a row to open it.</span>
+                </button>
+                <button type="button" className="dh-card hero" onClick={() => p.onTab("business")}>
+                  <b>💼 Business</b><span>Approval Queue, daily brief, leads, invoices, scheduling, reviews and admin — nothing sends without your approval.</span>
                 </button>
                 <button type="button" className="dh-card hero" onClick={openBrain}>
                   <b>🧠 Brain setup</b><span>{status.label}. On-device model or provider key, with a Test button.</span>
@@ -365,6 +379,7 @@ export function PhoneHome(p: {
         {([
           ["chat", "Chat", MessageSquareText],
           ["browser", "Browser", Globe],
+          ["business", "Business", Briefcase],
           ["essentials", "Essentials", Sparkles],
           ["settings", "Settings", Settings2],
         ] as [HomeTab, string, typeof Globe][]).map(([tab, label, Icon]) => (
@@ -558,7 +573,7 @@ function SelfTest(p: {
       // Core (v0.4.0 Phase 1)
       { group: "Chat & brain", name: "Brain (answers chat)", verdict: status.ready ? yes : p.ggufModels.length ? part : no, detail: status.detail, open: p.onBrain },
       { group: "Chat & brain", name: "Instant commands & local replies (no brain)", verdict: yes, detail: "Alarms, timers, torch, volume, remember, time, help — offline, no key.", open: () => go("chat") },
-      { group: "Chat & brain", name: "Chat home + bottom bar", verdict: yes, detail: "Chat · Browser · Essentials · Settings, always visible, phone and tablet.", open: () => go("chat") },
+      { group: "Chat & brain", name: "Chat home + bottom bar", verdict: yes, detail: "Chat · Browser · Business · Essentials · Settings, always visible, phone and tablet.", open: () => go("chat") },
       // v0.1
       { group: "v0.1 — core", name: "Safety modes, audit log, approvals", verdict: yes, detail: `Mode: ${getMode()}. Send/buy/post/delete always ask first; banking and password apps refused.`, open: () => go("essentials", "presence") },
       { group: "v0.1 — core", name: "Bubble mini-chat", verdict: bubble ? (/(on|allowed|ready|showing|running)/i.test(bubbleState) ? yes : part) : no, detail: bubble ? `Overlay state: ${bubbleState}. Show/hide it in Presence & safety.` : "Bubble plugin did not answer on this device.", open: () => go("essentials", "presence") },
@@ -599,6 +614,20 @@ function SelfTest(p: {
       { group: "v0.4.1 — visible browser", name: "Take over / Give back, STOP, badge", verdict: browser ? yes : part, detail: `Badge now: ${browser?.stopped ? "STOPPED" : browser?.paused ? "PAUSED" : browser?.visible ? "BROWSING" : "BROWSER READY"}. Take over pauses Docktron so you can tap and type in the page; Give back resumes it; STOP halts the task.`, open: () => go("browser") },
       { group: "v0.4.1 — visible browser", name: "Step log + element highlights", verdict: browser ? yes : part, detail: "Every opening, snapshot, click and fill is listed under the page and flashed with a mint outline on the element itself.", open: () => go("browser") },
       { group: "v0.4.1 — visible browser", name: "Chat-to-browser tasks with sources", verdict: yes, detail: "Say “search for…”, “open…”, “check the price of…” or “fill in the form…” in Chat: the Browser tab opens, the task runs where you can watch it, and the answer returns to Chat with numbered sources. Approvals follow your safety mode; banking/password/card/code tasks are refused; every step is audit-logged.", open: () => go("chat") },
+      // v0.5.0 Business (Phase 3): every row opens the Business tab
+      { group: "v0.5 — business", name: "Business tab + Approval Queue", verdict: yes, detail: `Business is in the bottom bar. ${pendingApprovals().length} item(s) held now — every outgoing message and purchase waits for your approval; purchases are prepare-only, you pay.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Daily brief", verdict: part, detail: "Local brief now (bookings, leads, overdue invoices, recurring jobs, deadlines). Gmail/Calendar add inbox/calendar only where granted and their APIs allow; news via the Browser tab.", open: () => go("business") },
+      { group: "v0.5 — business", name: "Lead capture + reply drafts + nudges", verdict: part, detail: `${loadBiz().leads.length} leads saved. Paste inbox/website/social inquiries; connected sources add leads where APIs allow. Replies are drafts held for approval.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Scheduling: book/move/cancel, clashes, reminders", verdict: yes, detail: `${loadBiz().bookings.filter((b) => b.status === "booked").length} bookings. Local calendar, clash warnings, day-before reminder and confirmation drafts held for approval.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Invoices: deposits, overdue, export/share", verdict: yes, detail: `${loadBiz().invoices.length} invoices. Paid/unpaid/part-paid/overdue tracked; export text or branded HTML, PDF via print sheet; reminder drafts held for approval.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Reviews: thank-you, request, Google reply drafts", verdict: part, detail: "Drafts are ready and held for approval; posting a Google reply needs your Google Business access, so you paste it.", open: () => go("business") },
+      { group: "v0.5 — business", name: "Recurring jobs in plain language", verdict: part, detail: `${loadBiz().recurring.length} recurring jobs. Due jobs draft into the Approval Queue when Docktron opens, or alert you when input is needed. No server, so nothing sends silently.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Team updates (Slack/Discord/Telegram webhooks)", verdict: part, detail: "Webhook sends work after you grant the connector, add its https URL and approve the exact update. WhatsApp is draft + share only.", open: () => go("business") },
+      { group: "v0.5 — business", name: "Custom branding + voice matching", verdict: yes, detail: `Brand: ${loadBiz().brand.name || "not set yet — Business, Branding & voice"}. Name/logo text/colour on drafts, docs and invoices; greeting/sign-off matched from your pasted samples.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Research/outreach lists via visible browser", verdict: yes, detail: `${loadBiz().research.length} saved lists. Research runs in the Browser tab where you can watch and take over; outreach drafts held for approval.`, open: () => go("business") },
+      { group: "v0.5 — business", name: "Promos, captions, quotes, briefs, recaps, trackers", verdict: yes, detail: "Promo planner, 3 caption drafts, quote builder, client briefs/timelines, meeting recaps with actions, job tracker totals, deadline/vendor/COI tracker.", open: () => go("business") },
+      { group: "v0.5 — business", name: "Connector centre grant/revoke + bank CSV read-only", verdict: yes, detail: "Each named connector granted/revoked by you with an honest yes/partial/no. Bank/card is read-only CSV import only; no training on your data, stored on this phone.", open: () => go("business") },
+      { group: "v0.5 — business", name: "Honest no/partial: iMessage, WhatsApp, MyCo Pay, 50+ tools", verdict: part, detail: HONEST_LIMITS.map((x) => `${x.name}: ${x.verdict}`).join(" · ") + ". Full wording in Business, Honest limits.", open: () => go("business") },
       { group: "v0.3 — hands & models", name: "Default assistant role", verdict: assistant?.held ? yes : part, detail: assistant?.held ? "Docktron is your default assistant." : "Optional: set Docktron as default assistant in Voice & models, so long-press home summons it.", open: () => go("essentials", "voice") },
     ]);
     setRunning(false);
