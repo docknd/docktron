@@ -7,6 +7,16 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.6.0',
+    items: [
+      ['Faster, smaller Docktron', 'Chat now opens sooner — heavy panels load only when you open them — and the app itself is much smaller, with native code optimised and stripped. Long chats scroll smoothly.'],
+      ['Small models sized for your phone', 'Brain setup now suggests the right tier first: SmolLM2 360M for any phone, Qwen2.5 0.5B as the recommended default, and Qwen2.5 1.5B for 6 GB+ phones. Every model shows “Fits your phone”, “Might be slow” or “Too big”, with its download size and RAM needed before you tap. Downloads show progress and are checksum-verified.'],
+      ['Gemma is optional now', 'Gemma 4 E2B is demoted to an optional flagship for 8 GB+ phones, with a clear warning before its big download. The small tiers answer in main Chat, offline, with no key.'],
+      ['Never a dead end', 'If a model fails or runs out of memory, Docktron automatically tries the smallest downloaded model, then instant commands, explains in plain words and logs it under Last error. You can delete or hot-swap models any time in Essentials, Voice & models.'],
+      ['Bubble, wake word and Pilot stay on', 'The bubble and wake word run as foreground services with visible notifications, so they survive closing the app. The self-test now shows cold-start time, app size, device RAM and the recommended model.'],
+    ],
+  },
+  {
     version: '0.5.1',
     items: [
       ['Bottom bar fixed', 'Chat, Browser, Business, Essentials and Settings now sit in one row of five — Settings no longer wraps underneath on your phone.'],

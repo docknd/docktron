@@ -9,6 +9,8 @@
     <!-- Docktron wake phrase (v0.3.0): opt-in microphone foreground service with a visible notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Docktron bubble (v0.6.0): sticky foreground service so it survives the app being closed. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Docktron's ears (VoicePlugin.kt): asked for the first time you tap the core. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -71,7 +73,13 @@
         <!-- Docktron floating bubble + Quick Settings tile (Phase 1). -->
         <service
             android:name=".BubbleService"
-            android:exported="false" />
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating assistant bubble the user explicitly switched on; shows a mini-chat over other apps and must survive the main app being closed." />
+        </service>
         <service
             android:name=".DocktronTileService"
             android:exported="true"
@@ -86,6 +94,7 @@
         <service
             android:name=".WakeService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="microphone" />
 
         <!-- Default assistant role (v0.3.1): set in Android Settings, Apps, Default apps, Digital assistant app. -->

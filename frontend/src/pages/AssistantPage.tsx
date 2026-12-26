@@ -34,6 +34,8 @@ import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type BrainErr
 import { ErrorReportPanel } from '../components/ErrorReportPanel';
 import { getVoiceSettings, wakePending } from '../lib/docktron-voice';
 import { failureExplanation, localReply } from '../lib/docktron-home';
+import { ggufChatWithFallback, recordLastError } from '../lib/docktron-models';
+import { ggufStatus } from '../lib/docktron-providers-pals';
 import { parseInstant } from '../lib/docktron-instant';
 import { getAssistantName } from '../lib/docktron-safety';
 import type { ErrorReportInput } from '../lib/errorReport';
@@ -1186,7 +1188,10 @@ export function AssistantPage() {
         ? []
         : phoneRoutes(loadLink(), pcKeys(), messages, image, (await gemmaState()).state === 'ready', { temperature: body.temperature, max_tokens: body.max_tokens });
       if (runId !== runIdRef.current) return;
-      if (!isSynced() && !alone.length) {
+      const ggufDownloaded = !isSynced() && onPhone()
+        ? await ggufStatus().then((g) => g.models).catch(() => [] as string[])
+        : [];
+      if (!isSynced() && !alone.length && !ggufDownloaded.length) {
         historyRef.current.pop();
         say({ role: 'system', fix: true, text: failureExplanation(['I have no brain to answer with yet.']) });
         abortRef.current = null;
@@ -1315,8 +1320,26 @@ export function AssistantPage() {
           reasons.push(why(route.name, e));
         }
       }
+      // Crash/OOM fallback (v0.6.0): cloud/Gemma failed or none configured —
+      // the smallest downloaded on-device model answers instead of a dead end.
+      if (!full && !image && ggufDownloaded.length && runId === runIdRef.current) {
+        try {
+          const prompt = `${systemPrompt(s, true)}\n\nUser: ${text}\nAssistant:`;
+          const out = await ggufChatWithFallback(prompt);
+          if (runId !== runIdRef.current) return;
+          if (out.fellBack || reasons.length)
+            setLog((l) => [...l.slice(0, -1),
+              { role: 'system', text: `Answered on this phone by ${out.model}${out.fellBack ? ' (automatic fallback to the smallest model)' : ''}.` },
+              l[l.length - 1]]);
+          feed(out.text);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          recordLastError(msg);
+          reasons.push(msg);
+        }
+      }
       if (image && reasons.length && !loadLink().google) reasons.push('A free Google key helps with photos: Settings, AI and keys.');
-      if (alone.length && !full)
+      if ((alone.length || ggufDownloaded.length) && !full)
         setLog((l) => [...l.slice(0, -1), { role: 'system', fix: true, text: failureExplanation(reasons) }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
         // An empty answer means the server heard Docktron's own voice (from this or the

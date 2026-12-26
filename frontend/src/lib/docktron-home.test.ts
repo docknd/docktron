@@ -25,10 +25,10 @@ describe("brainStatus", () => {
     expect(brainStatus(loadLink(), { state: "ready", done: 1, lowMemory: false }, false).label).toContain("Gemma");
     expect(brainStatus(loadLink(), null, true).label).toContain("PC");
   });
-  it("is honest that a GGUF model alone is not main-chat ready", () => {
+  it("a downloaded GGUF tier is main-chat ready offline (v0.6.0)", () => {
     const s = brainStatus(loadLink(), { state: "none", done: 0, lowMemory: false }, false, ["qwen.gguf"]);
-    expect(s.ready).toBe(false);
-    expect(s.detail).toContain("Voice & models");
+    expect(s.ready).toBe(true);
+    expect(s.detail).toContain("offline");
   });
 });
 

@@ -21,35 +21,68 @@ export interface ProviderConfig {
   id: string; name: string; baseUrl: string; apiKey: string; model: string; local: boolean;
 }
 export interface Pal { id: string; name: string; persona: string; voiceLang: string }
+export type ModelTier = "small" | "recommended" | "balanced" | "flagship" | "extra";
 export interface ModelEntry {
   name: string; engine: "LiteRT-LM" | "GGUF"; sizeGb: number; minRamGb: number;
   note: string; availableNow: boolean;
   /** Direct .gguf download (GGUF entries); fileName is the on-phone name. */
   downloadUrl?: string; fileName?: string;
+  /** v0.6.0 small-model tiers: shown before any download tap. */
+  tier: ModelTier; tierLabel: string;
+  /** Exact download size in bytes (0 = approximate only). */
+  sizeBytes: number;
+  /** RAM the model itself needs while answering, in GB (approx). */
+  ramNeededGb: number;
+  /** Only auto-suggest this tier at/above this much device RAM. */
+  suggestMinRamGb: number;
+  /** Published SHA-256 of the exact file; verified after download. */
+  sha256?: string;
 }
 
 export const MODEL_CATALOGUE: ModelEntry[] = [
-  { name: "Gemma (phone, LiteRT-LM)", engine: "LiteRT-LM", sizeGb: 2.5, minRamGb: 6, note: "Built into this fork via BrainPlugin; downloads in-app, runs offline.", availableNow: true },
   {
-    name: "Qwen2.5 1.5B Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 1.0, minRamGb: 4,
-    note: "Best small all-rounder; official Qwen GGUF. Downloads to the phone, runs offline.",
-    availableNow: true,
+    name: "Qwen2.5 0.5B Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 0.49, minRamGb: 3,
+    note: "Recommended default: official Qwen GGUF, fast on most phones, answers offline with no key.",
+    availableNow: true, tier: "recommended", tierLabel: "Recommended",
+    sizeBytes: 491400032, ramNeededGb: 0.8, suggestMinRamGb: 3,
+    sha256: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    downloadUrl: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    fileName: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  },
+  {
+    name: "SmolLM2 360M Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 0.27, minRamGb: 2,
+    note: "Small tier for any phone: tiny and quick for simple tasks; limited reasoning (bartowski quant).",
+    availableNow: true, tier: "small", tierLabel: "Small — any phone",
+    sizeBytes: 270590880, ramNeededGb: 0.6, suggestMinRamGb: 0,
+    sha256: "2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2",
+    downloadUrl: "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    fileName: "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+  },
+  {
+    name: "Qwen2.5 1.5B Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 1.12, minRamGb: 6,
+    note: "Balanced tier for 6 GB+ phones: official Qwen GGUF, noticeably smarter, still fully offline.",
+    availableNow: true, tier: "balanced", tierLabel: "Balanced — 6 GB+",
+    sizeBytes: 1117320736, ramNeededGb: 1.8, suggestMinRamGb: 6,
+    sha256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
     downloadUrl: "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
     fileName: "qwen2.5-1.5b-instruct-q4_k_m.gguf",
   },
   {
     name: "Llama 3.2 1B Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 0.8, minRamGb: 3,
-    note: "Fast, light English chat (bartowski quant). Downloads to the phone, runs offline.",
-    availableNow: true,
+    note: "Extra choice: fast, light English chat (bartowski quant). Downloads to the phone, runs offline.",
+    availableNow: true, tier: "extra", tierLabel: "Extra choice",
+    sizeBytes: 0, ramNeededGb: 1.2, suggestMinRamGb: 4,
     downloadUrl: "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
     fileName: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
   },
   {
-    name: "SmolLM2 360M Instruct Q4_K_M (GGUF)", engine: "GGUF", sizeGb: 0.3, minRamGb: 2,
-    note: "Tiny + quick for simple tasks; limited reasoning (bartowski quant).",
-    availableNow: true,
-    downloadUrl: "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf",
-    fileName: "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    name: "Gemma 4 E2B (LiteRT-LM)", engine: "LiteRT-LM", sizeGb: 2.48, minRamGb: 8,
+    note: "Flagship, optional only: biggest download, best on-device answers and pictures. Only suggested on 8 GB+ phones — the small tiers above are the default.",
+    availableNow: true, tier: "flagship", tierLabel: "Flagship — optional, 8 GB+",
+    sizeBytes: 2481831936, ramNeededGb: 3.5, suggestMinRamGb: 8,
+    sha256: "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
+    downloadUrl: "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm",
+    fileName: "gemma.litertlm",
   },
 ];
 export function ramFit(entry: ModelEntry, deviceRamGb: number): "fits" | "tight" | "too big" {
@@ -213,7 +246,10 @@ export async function ggufDownload(entryOrUrl: ModelEntry | string, name?: strin
   const fileName = typeof entryOrUrl === "string" ? name : entryOrUrl.fileName;
   if (!url || !fileName) throw new Error("That catalogue entry has no GGUF download URL.");
   audit("browse", `gguf download ${fileName}`, true);
-  await nativeInvoke(`${EXTRA_PLUGIN}|ggufDownload`, { url, name: fileName });
+  const entry = typeof entryOrUrl === "string" ? null : entryOrUrl;
+  await nativeInvoke(`${EXTRA_PLUGIN}|ggufDownload`, {
+    url, name: fileName, sha256: entry?.sha256 ?? "", sizeBytes: entry?.sizeBytes ?? 0,
+  });
 }
 
 export async function ggufStatus(): Promise<GgufStatus> {
@@ -228,11 +264,25 @@ export async function ggufStatus(): Promise<GgufStatus> {
   return { models, loaded };
 }
 
-/** One on-device GGUF completion. The prompt never leaves the phone. */
-export async function ggufChat(prompt: string): Promise<string> {
+export interface GgufProgress { name: string; downloaded: number; total: number; state: string }
+/** Live download progress (polled by the model manager while downloading). */
+export async function ggufProgress(): Promise<GgufProgress> {
+  const r = await nativeInvoke<Partial<GgufProgress>>(`${EXTRA_PLUGIN}|ggufProgress`);
+  return { name: r?.name ?? "", downloaded: r?.downloaded ?? 0, total: r?.total ?? 0, state: r?.state ?? "idle" };
+}
+
+/** Hot-swap: load this downloaded model now (unloads the previous one). */
+export async function ggufLoad(name: string): Promise<void> {
+  await nativeInvoke(`${EXTRA_PLUGIN}|ggufLoad`, { name });
+  audit("local", `gguf load ${name}`, true);
+}
+
+/** One on-device GGUF completion. The prompt never leaves the phone.
+ *  `name` hot-swaps to that downloaded model first. */
+export async function ggufChat(prompt: string, name = ""): Promise<string> {
   audit("local", "gguf chat", true);
   const r = await nativeInvoke<{ text?: string } | string>(`${EXTRA_PLUGIN}|ggufChat`, {
-    prompt: scrubSecrets(prompt),
+    prompt: scrubSecrets(prompt), name,
   });
   return typeof r === "string" ? r : r?.text ?? "";
 }

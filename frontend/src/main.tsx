@@ -13,6 +13,7 @@ import { installConsoleCapture } from './lib/errorReport';
 import './index.css';
 
 installConsoleCapture();
+const bootStartedAt = performance.now();
 
 function applyTheme() {
   try {
@@ -34,7 +35,7 @@ applyTheme();
 // Fetch the API base URL from the Tauri backend before rendering.
 // This ensures DOCKTRON_PORT is defined in one place (the Rust backend).
 // In non-Tauri environments this is a no-op.
-initApiBase().finally(() => {
+const renderApp = () => {
   // Kick off analytics init in the background — it's never awaited so
   // a slow/failed identity fetch never delays UI render.
   void initAnalytics();
@@ -49,4 +50,16 @@ initApiBase().finally(() => {
       </ErrorBoundary>
     </StrictMode>,
   );
-});
+  // Cold-start estimate for the self-test: JS start to first painted frame.
+  requestAnimationFrame(() => {
+    try { localStorage.setItem('docktron.coldStartMs', String(Math.round(performance.now() - bootStartedAt))); } catch { /* ignore */ }
+  });
+};
+// v0.6.0 speed: on the phone, paint Chat first and fetch the API base in the
+// background; desktop still waits so its first requests use the right base.
+if (onPhone()) {
+  renderApp();
+  void initApiBase();
+} else {
+  void initApiBase().finally(renderApp);
+}

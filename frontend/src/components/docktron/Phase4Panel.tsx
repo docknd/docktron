@@ -8,11 +8,13 @@ import {
   wakeStop, type NativeVoice, type Transcript, type VoiceSettings, type WakeStatus,
 } from "../../lib/docktron-voice";
 import {
-  MODEL_CATALOGUE, PROVIDER_PRESETS, activePal, addPal, addProvider, ggufChat,
-  ggufDownload, ggufStatus, listPals, listProviders, providerBadge,
-  providerChat, providerModels, ramFit, removeProvider, setActivePal,
+  PROVIDER_PRESETS, activePal, addPal, addProvider,
+  ggufStatus, listPals, listProviders, providerBadge,
+  providerChat, providerModels, removeProvider, setActivePal,
   type Pal, type ProviderConfig,
 } from "../../lib/docktron-providers-pals";
+import { ggufChatWithFallback } from "../../lib/docktron-models";
+import { ModelTiers } from "../ModelTiers";
 import { hydrateKeys } from "../../lib/docktron-native";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
 
@@ -34,17 +36,15 @@ export function Phase4Panel() {
   const [palPersona, setPalPersona] = useState("");
   const [currentPal, setCurrentPal] = useState<string | null>(activePal()?.id ?? null);
   const [gemma, setGemma] = useState<GemmaStatus | null>(null);
-  const [deviceRam, setDeviceRam] = useState(8);
   const [status, setStatus] = useState("");
   const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
   const [wakeState, setWakeState] = useState("off");
   const [wakeInfo, setWakeInfo] = useState<WakeStatus | null>(null);
   const [assistantRole, setAssistantRole] = useState<{ held: boolean; available: boolean } | null>(null);
   useEffect(() => { void assistantStatus().then(setAssistantRole); }, []);
-  const [ggufModel, setGgufModel] = useState(
-    MODEL_CATALOGUE.find((m) => m.engine === "GGUF")?.name ?? "",
-  );
   const [ggufState, setGgufState] = useState("not checked yet");
+  const [ggufModels, setGgufModels] = useState<string[]>([]);
+  const [ggufLoaded, setGgufLoaded] = useState<string | null>(null);
   const [ggufPrompt, setGgufPrompt] = useState("Say hello in one sentence.");
   const [ggufOut, setGgufOut] = useState("");
   useEffect(() => { void listNativeVoices().then(setNativeVoices); }, []);
@@ -76,11 +76,11 @@ export function Phase4Panel() {
   }, []);
   const refreshGguf = () => {
     ggufStatus()
-      .then((v) => setGgufState(
+      .then((v) => { setGgufModels(v.models); setGgufLoaded(v.loaded); setGgufState(
         v.loaded ? `loaded: ${v.loaded}`
           : v.models.length ? `downloaded: ${v.models.join(", ")}`
             : "no GGUF model downloaded yet",
-      ))
+      ); })
       .catch((e: unknown) => setGgufState(e instanceof Error ? e.message : "not available here (needs the Android app)"));
   };
   useEffect(refreshWake, []);
@@ -254,54 +254,33 @@ export function Phase4Panel() {
         <Note>⚠ Battery: listening keeps the microphone on, so it uses more battery — the on-device engine uses far less than the recogniser fallback. Android can still stop background listening, it cannot start itself from boot on Android 14+, and with the screen off some phones pause the microphone — if it goes quiet, toggle it off and on here. A notification always shows while it listens; tap it to stop.</Note>
       </Section>
 
-      <Section id="models" title="Model manager — Gemma + GGUF" hint="On-device first. Download on Wi-Fi; verify before use; unload one engine before loading another.">
+      <Section id="models" title="Model manager — small tiers first" hint="The tier for this phone first, with RAM-fit badges, download size and RAM needed before you tap. Gemma is an optional flagship for 8 GB+ phones.">
         <p style={{ fontSize: 14 }}>
           Gemma (LiteRT-LM): {gemma ? `${gemma.state}${gemma.done ? ` · ${Math.round(gemma.done * 100)}%` : ""}${gemma.lowMemory ? " · low-memory phone" : ""}` : "status unavailable here (Android app only)"}
+          {" · "}GGUF: {ggufState}
         </p>
         <Row>
-          <Btn onClick={() => void run(async () => { await invoke("plugin:docktronbrain|gemmaget"); refreshGemma(); })}>Download Gemma</Btn>
-          <GhostBtn onClick={refreshGemma}>Refresh</GhostBtn>
-          <GhostBtn onClick={() => void run(async () => { await invoke("plugin:docktronbrain|gemmadelete"); refreshGemma(); })}>Delete model</GhostBtn>
-          <label style={{ fontSize: 13 }}>Phone RAM (GB){" "}
-            <input style={{ ...inputStyle, width: 70 }} type="number" value={deviceRam} onChange={(e) => setDeviceRam(Number(e.target.value) || 8)} />
-          </label>
+          <GhostBtn onClick={() => { refreshGemma(); refreshGguf(); }}>Refresh</GhostBtn>
         </Row>
-        {MODEL_CATALOGUE.map((m) => (
-          <p key={m.name} style={{ fontSize: 13, margin: "8px 0" }}>
-            <strong>{m.name}</strong> · {m.engine} · ~{m.sizeGb} GB · RAM {ramFit(m, deviceRam)}
-            {m.availableNow ? "" : m.engine === "GGUF" ? " · download in the GGUF box below" : " · catalogue only"}
-            <br /><span style={{ opacity: 0.75 }}>{m.note}</span>
-          </p>
-        ))}
-        <h4 style={{ margin: "16px 0 6px" }}>GGUF models</h4>
-        <p style={{ fontSize: 14 }}>GGUF status: {ggufState}</p>
-        <Row>
-          <select value={ggufModel} onChange={(e) => setGgufModel(e.target.value)} aria-label="GGUF model">
-            {MODEL_CATALOGUE.filter((m) => m.engine === "GGUF").map((m) => (
-              <option key={m.name} value={m.name}>{m.name} (~{m.sizeGb} GB)</option>
-            ))}
-          </select>
-          <Btn onClick={() => void run(async () => {
-            const entry = MODEL_CATALOGUE.find((m) => m.name === ggufModel);
-            if (!entry) throw new Error("Pick a GGUF model first.");
-            setGgufState(`downloading ${entry.name}… (Wi-Fi recommended)`);
-            await ggufDownload(entry);
-            setGgufState("downloaded — ready to chat below");
-            refreshGguf();
-          })}>Download / load GGUF</Btn>
-          <GhostBtn onClick={refreshGguf}>Refresh status</GhostBtn>
-        </Row>
+        <ModelTiers
+          ggufModels={ggufModels}
+          loaded={ggufLoaded}
+          refreshGguf={() => { refreshGguf(); refreshGemma(); }}
+          gemma={gemma ? { state: gemma.state as never, done: gemma.done ?? 0, lowMemory: !!gemma.lowMemory } : null}
+        />
+        <h4 style={{ margin: "16px 0 6px" }}>Test the on-device model</h4>
         <Row>
           <input style={{ ...inputStyle, flex: 1, minWidth: 200 }} value={ggufPrompt}
-            onChange={(e) => setGgufPrompt(e.target.value)} placeholder="Test the GGUF model…" />
+            onChange={(e) => setGgufPrompt(e.target.value)} placeholder="Test the on-device model…" />
           <Btn onClick={() => void run(async () => {
             setGgufOut("thinking on-device…");
-            const v: unknown = await ggufChat(ggufPrompt);
-            setGgufOut(asText(v, "(empty reply)"));
+            const out = await ggufChatWithFallback(ggufPrompt);
+            setGgufOut(`${out.text}\n\n— ${out.model}${out.fellBack ? " (automatic fallback to the smallest model)" : ""}`);
+            refreshGguf();
           })}>Chat test</Btn>
         </Row>
         {ggufOut ? <pre style={{ whiteSpace: "pre-wrap", fontSize: 13, maxHeight: 220, overflowY: "auto" }}>{ggufOut}</pre> : null}
-        <Note>GGUF runs fully on this phone — no key, no cloud. Bigger models answer better but need more RAM (see the fit badges above); if a model won't load, try a smaller one.</Note>
+        <Note>On-device models run fully on this phone — no key, no cloud, and they answer in main Chat. If one fails or runs out of memory, Docktron automatically tries the smallest downloaded model, then instant commands.</Note>
       </Section>
 
       <Section title="Providers (OpenAI-compatible)" hint="Your keys, your endpoints. Cloud calls are gated and badged; LAN providers work in Offline mode.">
