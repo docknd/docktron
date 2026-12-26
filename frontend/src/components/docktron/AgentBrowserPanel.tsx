@@ -59,7 +59,7 @@ export function AgentBrowserPanel() {
     setSteps(stepsRef.current);
     recordBrowserSteps(taskRef.current, stepsRef.current);
   };
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<unknown>) => {
     try { await fn(); } catch (e) { setStatus(e instanceof Error ? e.message : String(e)); }
   };
   const refresh = async () => {
