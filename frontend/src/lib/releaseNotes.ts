@@ -7,6 +7,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.5.0',
+    items: [
+      ['Business, in the bottom bar', 'A new Business tab sits between Browser and Essentials: daily brief, leads, scheduling, invoices, reviews, recurring jobs, team updates, branding, research, promos, quotes and admin — each as a clear card.'],
+      ['Approval Queue first, always', 'Every outgoing message and purchase is held in the Approval Queue until you approve it. Purchases are prepare-only: Docktron gets them ready, you pay.'],
+      ['Invoices, bookings and leads that work locally', 'Draft branded invoices with deposits and overdue flags, book/move/cancel with clash warnings and day-before reminders, capture leads and draft replies in your voice — all stored on this phone.'],
+      ['Honest limits, in the app', 'iMessage is impossible on Android, personal WhatsApp automation is draft-and-share only, there is no MyCo Pay, and 50+ tools means the connector framework plus named connectors you grant or revoke — each labelled yes, partial or no.'],
+    ],
+  },
+  {
     version: '0.4.1',
     items: [
       ['Watch Docktron browse', 'The Browser tab now shows the live page itself, with its address bar, back, forward, reload and tabs above it and a step log below. Snapshots, clicks and fills flash on the element Docktron is using, and a BROWSING, PAUSED or STOPPED badge always shows who has the page.'],
