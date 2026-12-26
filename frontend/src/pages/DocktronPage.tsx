@@ -12,10 +12,12 @@ import { Phase3Panel } from "../components/docktron/Phase3Panel";
 import { Phase4Panel } from "../components/docktron/Phase4Panel";
 import { Phase5Panel } from "../components/docktron/Phase5Panel";
 import { EssentialsPanel } from "../components/docktron/EssentialsPanel";
+import { BusinessPanel } from "../components/docktron/BusinessPanel";
 import { hydrateKeys } from "../lib/docktron-native";
 
 export const DOCKTRON_TABS = [
   { id: "browser", labelKey: "browser" },
+  { id: "business", labelKey: "business" },
   { id: "essentials", labelKey: "presence" },
   { id: "presence", labelKey: "presence" },
   { id: "connectors", labelKey: "connectors" },
@@ -28,6 +30,7 @@ const HOME_CARDS: {
   icon: string; title: string; blurb: string; tab: DocktronTab; section?: string;
 }[] = [
   { icon: "🌐", title: "Browser", blurb: "Docktron opens pages, reads them, clicks and fills forms for you.", tab: "browser" },
+  { icon: "💼", title: "Business", blurb: "Approval Queue, daily brief, leads, invoices, scheduling, reviews and admin.", tab: "business" },
   { icon: "✦", title: "Essentials", blurb: "Setup, updates, backup, permissions and what's new.", tab: "essentials" },
   { icon: "🫧", title: "Bubble chat", blurb: "A floating mini-chat over any app — ask without leaving what you're doing.", tab: "presence", section: "bubble" },
   { icon: "🎙️", title: "Wake word", blurb: "Say the wake phrase to start talking. Opt-in; uses battery while listening.", tab: "voice", section: "wake" },
@@ -63,7 +66,7 @@ export function DocktronPage() {
       <header style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "baseline", marginBottom: 14 }}>
         <h2 style={{ margin: 0, fontSize: 22 }}>{getAssistantName()}</h2>
         <span style={{ fontSize: 13, opacity: 0.8 }}>
-          {t("docktron", lang)} · v0.4.1 · mode: {getMode()} · phone-first, no cloud account
+          {t("docktron", lang)} · v0.5.1 · mode: {getMode()} · phone-first, no cloud account
         </span>
       </header>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 16 }}>
@@ -99,6 +102,7 @@ export function DocktronPage() {
       {tab === "connectors" ? <Phase3Panel /> : null}
       {tab === "voice" ? <Phase4Panel /> : null}
       {tab === "life" ? <Phase5Panel /> : null}
+      {tab === "business" ? <BusinessPanel onOpenBrowser={() => go("browser")} /> : null}
       {tab === "essentials" ? <EssentialsPanel /> : null}
     </div>
   );

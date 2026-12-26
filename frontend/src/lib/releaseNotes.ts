@@ -7,6 +7,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.5.1',
+    items: [
+      ['Bottom bar fixed', 'Chat, Browser, Business, Essentials and Settings now sit in one row of five — Settings no longer wraps underneath on your phone.'],
+      ['Docktron icon everywhere', 'The home-screen launcher icon and web icons are now the Docktron “D” in teal, mint and violet. The old upstream swirl and red orb icons are gone, along with leftover donation images.'],
+      ['Business on desktop and web too', 'The Business tab now appears in the Docktron hub and sidebar on desktop, web and tablet, matching the phone bottom bar.'],
+      ['Full re-check', 'Every feature from v0.1 to v0.5 was re-verified against the shipped app: safety, bubble, browser, wake word, models, connectors, life admin, Pilot and Business, each with its tap path in the self-test.'],
+    ],
+  },
+  {
     version: '0.5.0',
     items: [
       ['Business, in the bottom bar', 'A new Business tab sits between Browser and Essentials: daily brief, leads, scheduling, invoices, reviews, recurring jobs, team updates, branding, research, promos, quotes and admin — each as a clear card.'],
