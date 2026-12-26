@@ -93,7 +93,7 @@ export function localReply(raw: string, assistantName = "Docktron", now = new Da
       "Here's what I can do:",
       "• Chat and answer questions (needs a brain: Fix button above if I have none yet)",
       "• Instant commands, no brain needed: “set a timer for 10 minutes”, “alarm for 7”, “torch on”, “volume up”, “remember that…”",
-      "• Browser tab: I open pages, read them, click and fill forms for you",
+      "• Browser: say “search for…”, “open…” or “check the price of…” and watch me browse in the Browser tab — Take over any time",
       "• Essentials tab: self-test, bubble chat, wake word, models, connectors, reminders, widget",
       "• Tap the mic to talk, the camera to ask about what you see, or + to add a photo or document",
     ].join("\n");
