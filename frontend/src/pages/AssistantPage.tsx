@@ -2301,6 +2301,7 @@ export function AssistantPage() {
           onKey={addKey}
           onSupport={() => (setShowSettings(false), setSupport(true))}
           updates={updates}
+          onOpenModels={(section) => { setShowSettings(false); navigate(`/docktron?tab=voice&section=${section}`); }}
         />
       )}
       {showSettings && !onPhone() && (
