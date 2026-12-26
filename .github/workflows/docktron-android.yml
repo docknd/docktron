@@ -48,7 +48,7 @@ jobs:
           grep -rn 'com.ultron' app/src/main/AndroidManifest.xml app/build.gradle.kts || true
       - name: Kotlin unit tests (offline rules, Pilot, voice, updates)
         working-directory: android/src-tauri/gen/android
-        run: ./gradlew testDebugUnitTest --tests 'com.docknd.docktron.*'
+        run: bash gradlew testDebugUnitTest --tests 'com.docknd.docktron.*'
       - name: Increasing versionCode
         run: |
           CODE=$((2000 + GITHUB_RUN_NUMBER))
