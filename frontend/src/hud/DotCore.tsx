@@ -3,9 +3,11 @@ import type { CoreState } from './logic';
 
 // WebGL2 Dot Core: a sphere of dots. Pure visual stage — RMS and state are
 // pushed in from Kotlin; this component never touches mic or speech APIs.
+// Cyan / ice-blue in every state (OpenUltron-grade flagship look); error is a
+// muted amber dispersion, never a pink/red ball.
 const COLOURS: Record<CoreState,[number,number,number]> = {
-  idle:[0.18,0.9,0.66], listening:[0.2,0.95,0.75], thinking:[0.49,0.36,1],
-  acting:[1,0.72,0.25], speaking:[0.25,0.8,1], wake:[0.4,1,0.85], error:[1,0.35,0.35],
+  idle:[0.05,0.75,0.95], listening:[0.1,0.95,1], thinking:[0.15,0.65,1],
+  acting:[0.05,0.9,0.85], speaking:[0.35,0.85,1], wake:[0.55,1,1], error:[0.95,0.62,0.25],
 };
 export default function DotCore({state,rmsRef,onTap,onDoubleTap}:{state:CoreState;rmsRef:React.MutableRefObject<number>;onTap:()=>void;onDoubleTap:()=>void}){
   const ref=useRef<HTMLCanvasElement>(null);
@@ -16,7 +18,7 @@ export default function DotCore({state,rmsRef,onTap,onDoubleTap}:{state:CoreStat
     if(!gl){ // honest fallback: 2D dots
       const ctx=canvas.getContext('2d')!; let raf=0;
       const draw=(t:number)=>{ const w=canvas.width=canvas.clientWidth*2,h=canvas.height=canvas.clientHeight*2;
-        ctx.clearRect(0,0,w,h); ctx.fillStyle='#2ee6a8';
+        ctx.clearRect(0,0,w,h); ctx.fillStyle='#22d3ee';
         for(let i=0;i<300;i++){const a=i*2.399,r=Math.sqrt(i/300)*Math.min(w,h)*0.36*(1+rmsRef.current*0.2);
           ctx.beginPath();ctx.arc(w/2+Math.cos(a+t/3000)*r,h/2+Math.sin(a*1.3)*r*0.9,2.4,0,7);ctx.fill();}
         raf=requestAnimationFrame(draw);};
@@ -33,7 +35,7 @@ export default function DotCore({state,rmsRef,onTap,onDoubleTap}:{state:CoreStat
         q=vec3(q.x,q.y*c2-q.z*s2,q.y*s2+q.z*c2);
         v=0.35+0.65*((q.z+1.0)/2.0);
         gl_Position=vec4(q.xy*0.82,0.0,1.0);
-        gl_PointSize=(2.0+3.2*v)*(1.0+rms*0.8); }`;
+        gl_PointSize=(1.4+2.4*v)*(1.0+rms*0.8); }`;
     const fs=`#version 300 es
       precision mediump float; in float v; uniform vec3 col; out vec4 o;
       void main(){ vec2 d=gl_PointCoord-0.5; float a=smoothstep(0.5,0.12,length(d));
