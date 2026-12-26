@@ -228,9 +228,13 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         loadWaiter?.invoke(web()?.url ?: ""); loadWaiter = null
     }
 
-    private fun load(url: String, done: ((String) -> Unit)?) {
+    private fun load(url: String, done: ((String) -> Unit)?, manual: Boolean = false) {
         ensureOverlay()
         overlay?.visibility = View.VISIBLE
+        if (paused && !manual) {
+            setStatus("PAUSED · you have the page, so Docktron will not navigate.")
+            done?.invoke("paused"); return
+        }
         stopped = false
         if (isBlocked(url)) {
             setStatus("Refused: banking/payment/password sites are never automated.")
@@ -250,9 +254,10 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
         web()?.loadUrl(url)
     }
 
-    private fun eval(script: String, invoke: Invoke) {
+    private fun eval(script: String, invoke: Invoke, after: (() -> Unit)? = null) {
         val w = web() ?: return invoke.reject("browser not open")
         w.evaluateJavascript(script) { result ->
+            after?.invoke()
             try {
                 val value = if (result == null || result == "null") "{}"
                     else JSONTokener(result).nextValue()
@@ -269,12 +274,49 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command fun open(invoke: Invoke) {
-        val url = invoke.parseArgs(BrowserUrlArgs::class.java).url
-        main.post { load(url) { invoke.resolve(stateJson()) } }
+        val args = invoke.parseArgs(BrowserUrlArgs::class.java)
+        main.post {
+            if (paused && !args.manual) invoke.reject("paused: Ahmad has taken over the page")
+            else load(args.url, { invoke.resolve(stateJson()) }, manual = args.manual)
+        }
     }
     @Command fun navigate(invoke: Invoke) = open(invoke)
+    /** Inset the live page into the Browser tab rectangle (CSS pixels from
+     *  the React placeholder). React draws address bar, step log and buttons
+     *  around it, so the native chrome bar hides while placed. */
+    @Command fun place(invoke: Invoke) {
+        val a = invoke.parseArgs(BrowserPlaceArgs::class.java)
+        main.post {
+            ensureOverlay()
+            val density = activity.resources.displayMetrics.density
+            val w = (a.width * density).toInt().coerceAtLeast(1)
+            val h = (a.height * density).toInt().coerceAtLeast(1)
+            overlay?.layoutParams = FrameLayout.LayoutParams(w, h).apply {
+                leftMargin = (a.x * density).toInt()
+                topMargin = (a.y * density).toInt()
+            }
+            chromeBar?.visibility = View.GONE
+            statusLine?.visibility = View.GONE
+            placed = true
+            overlay?.visibility = View.VISIBLE
+            invoke.resolve(stateJson())
+        }
+    }
+    @Command fun pause(invoke: Invoke) = main.post { pauseInternal(); invoke.resolve(stateJson()) }
+    @Command fun resume(invoke: Invoke) = main.post { resumeInternal(); invoke.resolve(stateJson()) }
+    @Command fun highlight(invoke: Invoke) {
+        val a = invoke.parseArgs(BrowserHighlightArgs::class.java)
+        main.post { eval(highlightJs(a.ref, a.label), invoke) }
+    }
     @Command fun show(invoke: Invoke) = main.post {
-        ensureOverlay(); overlay?.visibility = View.VISIBLE; invoke.resolve(stateJson())
+        ensureOverlay()
+        if (!placed) {
+            overlay?.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            chromeBar?.visibility = View.VISIBLE
+            statusLine?.visibility = View.VISIBLE
+        }
+        overlay?.visibility = View.VISIBLE; invoke.resolve(stateJson())
     }
     @Command fun close(invoke: Invoke) = main.post {
         overlay?.visibility = View.GONE; CookieManager.getInstance().flush()
@@ -342,14 +384,43 @@ class BrowserPlugin(private val activity: Activity) : Plugin(activity) {
             } catch (e: Exception) { invoke.reject("screenshot failed") }
         }
     }
-    @Command fun snapshot(invoke: Invoke) = main.post { eval(SNAPSHOT_JS, invoke) }
+    @Command fun snapshot(invoke: Invoke) = main.post {
+        // Snapshot outlines every element it found, briefly, on the live page.
+        eval(SNAPSHOT_JS, invoke) {
+            web()?.evaluateJavascript(HIGHLIGHT_ALL_JS, null)
+        }
+    }
     @Command fun click(invoke: Invoke) {
         val ref = invoke.parseArgs(BrowserRefArgs::class.java).ref
-        main.post { eval(clickJs(ref), invoke) }
+        main.post {
+            if (paused) invoke.reject("paused: Ahmad has taken over the page")
+            else if (stopped) invoke.reject("stopped by Ahmad")
+            else eval(clickJs(ref), invoke)
+        }
     }
     @Command fun fill(invoke: Invoke) {
         val args = invoke.parseArgs(BrowserFillArgs::class.java)
-        main.post { eval(fillJs(args.ref, args.value), invoke) }
+        main.post {
+            if (paused) invoke.reject("paused: Ahmad has taken over the page")
+            else if (stopped) invoke.reject("stopped by Ahmad")
+            else eval(fillJs(args.ref, args.value), invoke)
+        }
+    }
+
+    /** Outline/flash one element and label what Docktron is about to do. */
+    private fun highlightJs(ref: String, label: String): String {
+        val text = JSONObject.quote(if (label.isBlank()) ref else "$ref · $label")
+        return "(function(){var el=document.querySelector('[data-docktron-ref=\"" + ref + "\"]');" +
+        "if(!el)return JSON.stringify({ok:false});" +
+        "el.scrollIntoView({block:'center'});" +
+        "var old=el.style.cssText;el.style.outline='4px solid #2ee6a8';el.style.outlineOffset='2px';" +
+        "el.style.boxShadow='0 0 0 6px rgba(124,92,255,.55)';" +
+        "var tag=document.createElement('div');tag.textContent=" + text + ";" +
+        "tag.style.cssText='position:fixed;left:12px;top:12px;z-index:2147483647;background:#0b3b39;color:#2ee6a8;" +
+        "font:700 15px sans-serif;padding:8px 12px;border:2px solid #2ee6a8;border-radius:999px';" +
+        "document.body.appendChild(tag);" +
+        "setTimeout(function(){el.style.cssText=old;tag.remove();},2600);" +
+        "return JSON.stringify({ok:true});})()"
     }
 
     private fun clickJs(ref: String): String =
