@@ -33,3 +33,19 @@ export function teachParse(text:string):{phrase:string;meaning:string}|null{
   const m=text.match(/when i say (.+?),? i mean (.+)/i);
   return m?{phrase:m[1].trim().toLowerCase(),meaning:m[2].trim()}:null;
 }
+
+// Speculative pre-dispatch (Jarvis speed): only safe Layer-0 intents may
+// pre-warm on a partial transcript. Never gated/destructive/send/buy/delete.
+export type Speculative = { kind:'timer'|'torch'|'volume'|'battery'|'search'|'settings'; label:string } | null;
+export function speculative(partial:string):Speculative{
+  const t=partial.toLowerCase().trim();
+  if(/\b(send|post|delete|buy|pay|call|text|whatsapp|message|bank)\b/.test(t)) return null;
+  if(/timer/.test(t)) return {kind:'timer',label:'Timer ready…'};
+  if(/torch|flashlight/.test(t)) return {kind:'torch',label:'Torch ready…'};
+  if(/volume|louder|quieter|mute/.test(t)) return {kind:'volume',label:'Volume ready…'};
+  if(/battery/.test(t)) return {kind:'battery',label:'Battery…'};
+  if(/^(search|look up|google)/.test(t)) return {kind:'search',label:'Browser warming…'};
+  if(/settings/.test(t)) return {kind:'settings',label:'Settings ready…'};
+  return null;
+}
+export const CUES = { onIt:'On it.', done:'Done.', paused:'Paused.' } as const;

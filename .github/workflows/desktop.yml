@@ -1,24 +1,8 @@
 name: Desktop Build & Release
 
+# Frozen in Docktron reboot (desktop/web/backlog): manual only.
 on:
-  push:
-    tags:
-      - 'v*'
-      - 'desktop-v*'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'frontend/**'
-      - 'rust/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/desktop.yml'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to build (e.g. v1.0.2.dev500). If set, autotag dispatches use this. github.ref still controls the checkout.'
-        required: false
-        type: string
 
 concurrency:
   # All rolling builds publish to the same desktop-edge release. Serialize

@@ -1,18 +1,7 @@
 name: Deploy Documentation
 
+# Frozen in Docktron reboot (desktop/web/backlog): manual only.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "src/ultron/**"
-  pull_request:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "src/ultron/**"
   workflow_dispatch:
 
 permissions:

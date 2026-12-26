@@ -1,22 +1,8 @@
 name: Publish to PyPI
 
+# Frozen in Docktron reboot (desktop/web/backlog): manual only.
 on:
-  release:
-    types: [published]
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to publish (e.g. v1.0.2.dev500). Overrides github.ref.'
-        required: false
-        type: string
-      dry_run:
-        description: 'Dry run: build + validate, then publish to TestPyPI instead of PyPI (no production upload).'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import DotCore from './DotCore';
-import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState } from './logic';
+import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES } from './logic';
 import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 type Msg = { role: 'user'|'docktron'; text: string };
 type Tel = Record<string, unknown>;
 const native = () => typeof window !== 'undefined' && !!(window as unknown as {__TAURI_INTERNALS__?:unknown}).__TAURI_INTERNALS__;
@@ -37,6 +37,10 @@ export default function Hud(){
   const [wakeOn,setWakeOn]=useState(store.get('wake')==='1');
   const [aec,setAec]=useState(store.get('aec')==='1');
   const [dl,setDl]=useState('');
+  const [spec,setSpec]=useState('');
+  const [ripple,setRipple]=useState(0);
+  const [pilotMode,setPilotMode]=useState(store.get('pilotMode','act'));
+  const [pilotSpeed,setPilotSpeed]=useState(store.get('pilotSpeed','normal'));
   const rmsRef=useRef(0);
   const busyRef=useRef(false);
   const stopRef=useRef(false);
@@ -171,12 +175,15 @@ export default function Hud(){
       ch.onmessage=(m)=>{
         if(m.type==='state'&&m.text==='listening'){ setState('listening'); setCaption('Listening…'); }
         if(m.type==='rms'){ rmsRef.current=Math.max(0,Math.min(1,((m.db??-60)+60)/45)); }
-        if(m.type==='partial'&&m.text){ setPartial(m.text); }
+        if(m.type==='partial'&&m.text){ setPartial(m.text);
+          const sp=speculative(m.text); setSpec(sp?sp.label:'');
+          if(sp?.kind==='search') setBrowserOn(true); // pre-warm stage only; commit on final
+        }
         if(m.type==='error'&&m.text){ setCaption(m.text); }
       };
       const r=await inv<{text?:string}>('plugin:docktronvoice|listen',{lang:'en-GB',onData:ch});
       rmsRef.current=0; setPartial('');
-      const heard=(r.text||'').trim();
+      const heard=(r.text||'').trim(); setSpec(''); if(!heard) setBrowserOn(false); // retract speculative stage
       busyRef.current=false;
       if(heard){ await handle(heard);
         // auto-reopen for 8s conversation window
@@ -227,12 +234,17 @@ export default function Hud(){
 
   const corePane=(
     <div className="core-pane">
-      <DotCore state={state} rmsRef={rmsRef} onTap={()=>void listen()} onDoubleTap={()=>void stopAll()} />
+      <div className="core-wrap" onClick={()=>{ setRipple(Date.now());
+        if(native()) void inv('plugin:docktronvoice|feedback').catch(()=>undefined); }}>
+        <DotCore state={state} rmsRef={rmsRef} onTap={()=>void listen()} onDoubleTap={()=>void stopAll()} />
+        {ripple>0&&<span key={ripple} className="tap-ripple" />}
+      </div>
       {thumb&&<img className="thumb" src={thumb} alt="Your photo" />}
       <div className="state-label">{state.toUpperCase()}</div>
       <p className="caption">{partial||caption}</p>
       {timerEnd>now&&<div className="timer-pill">⏱ {fmtClock((timerEnd-now)/1000)}</div>}
       {dl&&<div className="dl-pill">{dl}</div>}
+      {spec&&<div className="dl-pill">{CUES.onIt} {spec}</div>}
       {approval&&<div className="approval" role="alertdialog" aria-label="Approval needed">
         <p><strong>Approve?</strong> {approval.text}</p>
         <p className="dim">Nothing has been sent, posted or paid yet.</p>
@@ -328,6 +340,14 @@ export default function Hud(){
           <button className="btn" onClick={()=>void settingsAction(async()=>{
             await inv('plugin:docktronpilot|allow');
             return 'Android Accessibility settings opened — switch Docktron Pilot on there. Banking apps stay refused.'; })}>Pilot permission</button>
+          <button className="btn" onClick={()=>void settingsAction(async()=>{
+            const next=pilotMode==='act'?'coach':'act'; setPilotMode(next); store.set('pilotMode',next);
+            await inv('plugin:docktronpilot|setPrefs',{mode:next,speed:pilotSpeed});
+            return next==='coach'?'Pilot Coach: highlights where to tap, never taps for you.':'Pilot Act: taps for you, cyan ripple shows where.'; })}>Pilot: {pilotMode==='act'?'Act':'Coach'}</button>
+          <button className="btn" onClick={()=>void settingsAction(async()=>{
+            const next=pilotSpeed==='normal'?'fast':'normal'; setPilotSpeed(next); store.set('pilotSpeed',next);
+            await inv('plugin:docktronpilot|setPrefs',{mode:pilotMode,speed:next});
+            return 'Pilot speed: '+next+'. Touching the screen always pauses Pilot instantly.'; })}>Pilot speed: {pilotSpeed}</button>
           <button className="btn" onClick={()=>void settingsAction(async()=>{
             const r=await inv<{ok:boolean;said?:string}>('plugin:docktronvoice|enrolVoice');
             return r.said||(r.ok?'Voice enrolled.':'Enrolment failed.'); })}>Enrol my voice (3 clips)</button>

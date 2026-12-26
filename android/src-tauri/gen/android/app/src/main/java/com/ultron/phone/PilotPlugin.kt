@@ -29,6 +29,9 @@ class FlyArgs {
 }
 
 @InvokeArg
+class PilotPrefsArgs { var mode: String = "act"; var speed: String = "normal" }
+
+@InvokeArg
 class LessonArgs {
     var name: String = ""
 }
@@ -42,7 +45,20 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun state(invoke: Invoke) = invoke.resolve(JSObject().apply {
         put("state", if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) "old" else if (PilotService.on == null) "off" else "ready")
+        put("lastReadMs", PilotService.lastReadMs)
+        put("lastReadItems", PilotService.lastReadItems)
+        put("lastYieldAt", PilotService.lastYieldAt)
     })
+
+    /** Presence: Act/Coach mode + Normal/Fast speed. */
+    @Command
+    fun setPrefs(invoke: Invoke) {
+        val a = invoke.parseArgs(PilotPrefsArgs::class.java)
+        activity.getSharedPreferences("docktron_pilot", android.content.Context.MODE_PRIVATE).edit()
+            .putString("mode", if (a.mode == "coach") "coach" else "act")
+            .putString("speed", if (a.speed == "fast") "fast" else "normal").apply()
+        invoke.resolve(JSObject().apply { put("mode", a.mode); put("speed", a.speed) })
+    }
 
     /** Android's own Accessibility page: only the user can switch Pilot on there. */
     @Command

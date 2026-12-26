@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -77,6 +78,15 @@ class PilotService : AccessibilityService() {
     override fun onInterrupt() = halt("Android stopped me.")
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         lastEvent = SystemClock.uptimeMillis()
+        // Human-priority yield (<50ms): your touch/scroll while Pilot drives
+        // pauses it at once. Own gestures set myFinger, so they don't self-yield.
+        if (running && event != null && !learning &&
+            (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START ||
+             event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) &&
+            lastEvent - myFinger > 900 && event.packageName != packageName) {
+            lastYieldAt = lastEvent
+            halt("Paused — you took over. Say the word when you want me back.")
+        }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.packageName != packageName) openedPage = lastEvent
         if (learning && event != null) AccessibilityEvent.obtain(event).let { e -> hand.post { if (learning) watch(e) } } // Android reuses the event
     }
@@ -634,6 +644,7 @@ class PilotService : AccessibilityService() {
     }
 
     private fun readOnce(): Screen {
+        val readStart = SystemClock.uptimeMillis()
         check()
         val items = ArrayList<Item>()
         val out = StringBuilder()
@@ -651,6 +662,10 @@ class PilotService : AccessibilityService() {
             walk(root, pkg, items, out, seen)
         }
         if (out.isEmpty()) out.append("(this screen shows me no buttons or text)")
+        lastReadMs = SystemClock.uptimeMillis() - readStart
+        lastReadItems = items.size
+        // Pruned, numbered element IDs only go to the model (screen.text);
+        // screenshots are never taken by Pilot — opaque screens are refused.
         return Screen(front, PilotRules.listed(out.toString()).take(9000), items)
     }
 
@@ -819,8 +834,43 @@ class PilotService : AccessibilityService() {
             // A list reuses its rows: after your Yes, this must still be the one I asked about.
             if (item.near.isNotEmpty() && readOnce().items.none { it.node == n && it.near == item.near }) throw Stopped("The screen changed while I asked, so I didn't tap.")
         }
+        val prefs = getSharedPreferences("docktron_pilot", Context.MODE_PRIVATE)
+        val r = Rect().also { n.getBoundsInScreen(it) }
+        presence(r, label, prefs.getString("mode", "act") == "coach")
+        if (prefs.getString("mode", "act") == "coach") {
+            // Coach: highlight ring + label, non-blocking; you tap it yourself.
+            throw Stopped("Coach mode: I highlighted \"$label\" — tap it yourself, or switch Pilot to Act in Settings.")
+        }
         return n.refresh() && push(n)
     }
+
+    /** Presence overlay: cyan tap ripple (Act) or highlight ring+label (Coach). */
+    private fun presence(r: Rect, label: String, coach: Boolean) { main.post {
+        try {
+            val d = resources.displayMetrics.density
+            val size = maxOf(r.width(), r.height(), (56 * d).toInt())
+            val v = TextView(this).apply {
+                text = if (coach) "➜ $label" else ""
+                setTextColor(Color.parseColor("#00E5FF")); textSize = 15f
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#2200E5FF"))
+                    setStroke((3 * d).toInt(), Color.parseColor("#00E5FF"))
+                }
+            }
+            val p = WindowManager.LayoutParams(size, size,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
+            p.gravity = Gravity.TOP or Gravity.START
+            p.x = r.centerX() - size / 2; p.y = r.centerY() - size / 2
+            val wm = getSystemService(WindowManager::class.java)
+            wm.addView(v, p)
+            main.postDelayed({ try { wm.removeView(v) } catch (_: Exception) {} }, if (coach) 4000 else 650)
+        } catch (_: Exception) {}
+    } }
 
     private fun write(item: Item, text: String): String {
         val n = item.node
@@ -911,9 +961,11 @@ class PilotService : AccessibilityService() {
 
     /** Waits until the screen has been quiet for a moment, 3 seconds at most. */
     private fun settle() {
+        val fast = getSharedPreferences("docktron_pilot", Context.MODE_PRIVATE)
+            .getString("speed", "normal") == "fast"
         val t = SystemClock.uptimeMillis()
-        SystemClock.sleep(250)
-        while (SystemClock.uptimeMillis() - lastEvent < 350 && SystemClock.uptimeMillis() - t < 3000) SystemClock.sleep(50)
+        SystemClock.sleep(if (fast) 60 else 250)
+        while (SystemClock.uptimeMillis() - lastEvent < (if (fast) 120 else 350) && SystemClock.uptimeMillis() - t < 3000) SystemClock.sleep(40)
         check()
     }
 
@@ -970,7 +1022,7 @@ class PilotService : AccessibilityService() {
         val box = bar ?: LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(16), px(8), px(8), px(8))
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F0170808")); cornerRadius = 24 * d; setStroke(px(1), Color.parseColor("#FF3A3A")) }
+            background = GradientDrawable().apply { setColor(Color.parseColor("#F0041420")); cornerRadius = 24 * d; setStroke(px(1), Color.parseColor("#00E5FF")) }
             filterTouchesWhenObscured = true // no other app may cover the question
             val p = WindowManager.LayoutParams(resources.displayMetrics.widthPixels - px(24), WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT)
@@ -1029,5 +1081,8 @@ class PilotService : AccessibilityService() {
         private const val NO_START = "I couldn't tell which app that was, so I stopped watching. Please teach me again and open the app by its icon."
         private const val NO_SECRETS = "I never learn passwords, codes or card numbers, so I stopped watching and forgot this one."
         @Volatile var on: PilotService? = null
+        @Volatile var lastReadMs: Long = -1
+        @Volatile var lastReadItems: Int = 0
+        @Volatile var lastYieldAt: Long = 0
     }
 }

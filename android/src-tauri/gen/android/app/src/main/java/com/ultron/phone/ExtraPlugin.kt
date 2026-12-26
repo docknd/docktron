@@ -21,7 +21,6 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
-import com.llamatik.library.platform.LlamaBridge
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -381,30 +380,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
     /** Hot-swap: load a downloaded model now, unloading the previous one. */
     @Command
     fun ggufLoad(invoke: Invoke) {
-        val args = invoke.parseArgs(GgufNameArgs::class.java)
-        val name = safeModelName(args.name) ?: return invoke.reject("Model needs a name")
-        ggufWork.execute {
-            synchronized(ggufLock) {
-                try {
-                    val file = File(modelsDir(), name)
-                    if (!file.exists()) return@execute invoke.reject("That model is not downloaded yet")
-                    if (loadedModel != name) {
-                        if (!LlamaBridge.initGenerateModel(file.absolutePath)) {
-                            loadedModel = ""
-                            return@execute invoke.reject("That model couldn't load on this phone. Try a smaller one — instant commands still work.")
-                        }
-                        loadedModel = name
-                        activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE).edit()
-                            .putString(KEY_LAST_MODEL, name).apply()
-                    }
-                    invoke.resolve(JSObject().apply { put("ok", true); put("loaded", name) })
-                } catch (e: Throwable) {
-                    // OutOfMemoryError is an Error, not an Exception: catch both.
-                    loadedModel = ""
-                    invoke.reject("That model ran out of memory on this phone. Try a smaller one — instant commands still work.")
-                }
-            }
-        }
+        invoke.reject("GGUF models were removed in the reboot — Docktron has one on-device brain (Gemma) plus optional free keys.")
     }
 
     @Command
@@ -495,48 +471,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun ggufChat(invoke: Invoke) {
-        val args = invoke.parseArgs(GgufChatArgs::class.java)
-        if (args.prompt.isBlank()) return invoke.reject("Nothing to ask the model")
-        ggufWork.execute {
-            synchronized(ggufLock) {
-                try {
-                    val names = modelNames()
-                    if (names.isEmpty()) {
-                        return@execute invoke.reject("No GGUF model on this phone yet")
-                    }
-                    val wanted = safeModelName(args.name)
-                    val last = activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE)
-                        .getString(KEY_LAST_MODEL, null)
-                    val name = when {
-                        wanted != null && wanted in names -> wanted
-                        loadedModel in names -> loadedModel
-                        last != null && last in names -> last
-                        else -> names.first()
-                    }
-                    val file = File(modelsDir(), name)
-                    if (loadedModel != name) {
-                        if (!LlamaBridge.initGenerateModel(file.absolutePath)) {
-                            loadedModel = ""
-                            return@execute invoke.reject("That GGUF model couldn't load on this phone")
-                        }
-                        loadedModel = name
-                        activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE).edit()
-                            .putString(KEY_LAST_MODEL, name)
-                            .apply()
-                    }
-                    val text = LlamaBridge.generate(args.prompt)
-                    invoke.resolve(JSObject().apply {
-                        put("text", text.trim())
-                        put("model", name)
-                    })
-                } catch (e: Throwable) {
-                    // Includes OutOfMemoryError: unload and say so plainly.
-                    // The caller falls back to the smallest downloaded model.
-                    loadedModel = ""
-                    invoke.reject("The on-phone model ran out of memory or couldn't answer on this phone.")
-                }
-            }
-        }
+        invoke.reject("GGUF models were removed in the reboot — use the on-device Gemma brain or a free key.")
     }
 
     @Command
