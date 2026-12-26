@@ -98,7 +98,7 @@ export function EssentialsPanel() {
 
       <Section title="⚡ Offline commands & learned phrases" hint="Instant commands run on this phone with no brain, key or network — even in Offline mode. Calling, sending, sharing and deleting always ask first.">
         {COMMAND_CATALOG.map((c) => (
-          <Note key={c.name}><strong>{c.name}</strong> ({c.verdict}) — try “{c.example}”. {c.detail}</Note>
+          <Note key={c.label}><strong>{c.label}</strong> ({c.verdict}) — try “{c.example}”. {c.detail}</Note>
         ))}
         <h4 style={{ margin: "12px 0 6px" }}>Your learned phrases</h4>
         {learned.length === 0 && <Note>None yet. Say “when I say lights out, I mean torch off”, or teach one here.</Note>}
