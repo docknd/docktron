@@ -11,6 +11,7 @@ export const NOTES: Notes[] = [
     items: [
       ['Microphone permission fixed', 'Tapping the core now shows Android\'s real microphone prompt. If the mic is blocked for good, Docktron shows an Open Settings button instead of looping, and rechecks when you come back.'],
       ['Settings buttons fixed', 'Every native command is now registered and allowed, so Make default assistant, wake word, voice models and Pilot settings work instead of saying Plugin not found.'],
+      ['Persona Vault', 'Per-site fake identity: disposable alias (SimpleLogin key or manual alias), random name and strong password generated on-device, stored in the encrypted Keystore vault, approval before signup, delete anytime. Banking/payment/password-manager sites refused.'],
       ['Near-black cyan HUD', 'The core and background match the flagship look again: near-black glass, cyan ice-blue dots, sleek glass settings, proper icons.'],
     ],
   },
