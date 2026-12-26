@@ -53,7 +53,7 @@ export function EssentialsPanel() {
   return (
     <Grid>
       <Section title="Welcome — set up Docktron" hint="One minute, no code. You can change everything later.">
-        <Note>New in 0.4.0: clean chat-first home · brain setup wizard with a Test button · instant commands with no brain · self-test for every feature. Everything from earlier versions is still here — tap a card above, land on the feature.</Note>
+        <Note>New in 0.4.1: visible browser in the Browser tab — watch Docktron browse, Take over / Give back, step log, chat tasks with sources. Plus the 0.4.0 chat-first home, brain wizard, instant commands and self-test. Everything from earlier versions is still here — tap a card above, land on the feature.</Note>
         {step === 0 && (<>
           <Note>1 of 3 — What should your assistant be called?</Note>
           <Row><input style={{ ...inputStyle, flex: 1 }} value={name} onChange={(e) => setName(e.target.value)} />
