@@ -53,7 +53,8 @@ export function parseBrowserIntent(raw: string): BrowserIntent | null {
     if (/\b(website|site|page|browser)\b/.test(target) ||
         (target.split(" ").length >= 2 && !/^(the|my|a|an)\b/.test(target)))
       return { kind: "search", task: text, query: target.replace(/\b(website|site|page)\b/g, "").trim() || target };
-    return { kind: "task", task: text };
+    if (target.split(" ").length >= 5) return { kind: "task", task: text };
+    return null; // "open the door" / "open settings" are not browsing
   }
 
   const search = text.match(
