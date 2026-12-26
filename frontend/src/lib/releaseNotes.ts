@@ -7,6 +7,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.4.1',
+    items: [
+      ['Watch Docktron browse', 'The Browser tab now shows the live page itself, with its address bar, back, forward, reload and tabs above it and a step log below. Snapshots, clicks and fills flash on the element Docktron is using, and a BROWSING, PAUSED or STOPPED badge always shows who has the page.'],
+      ['Take over, give back, stop', 'Tap Take over and Docktron pauses while you tap and type in the page yourself; Give back hands it over and the task carries on. STOP halts a browsing task at once.'],
+      ['Ask in chat, watch it happen', 'Say “search for…”, “open…”, “check the price of…” or “fill in the form…” in Chat and the Browser tab opens to run it where you can see it. The answer comes back to Chat with its sources. Approvals follow your safety mode, and banking, payment, password and code pages are still refused.'],
+    ],
+  },
+  {
     version: '0.4.0',
     items: [
       ['A clean chat-first home', 'Docktron now opens on a calm chat screen in its own teal, mint and violet — your assistant name and avatar at the top, the conversation in the middle, and Chat, Browser, Essentials and Settings always in the bottom bar. The old red head display is gone from the home screen.'],
