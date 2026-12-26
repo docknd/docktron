@@ -98,6 +98,36 @@ class PilotService : AccessibilityService() {
         hangUp()
     }
 
+
+    /**
+     * v0.7.0 "read my screen": visible words only, no AI, nothing leaves the
+     * phone. Returns (app name or plain message, text). Banking/password
+     * screens are refused by guard() inside readOnce(); password fields are
+     * never read (own()/pieces() skip them) and the caller scrubs codes.
+     */
+    fun visibleText(): Pair<String, String> {
+        if (running) return "Pilot is busy driving — press STOP first, then ask me to read the screen." to ""
+        return try {
+            val screen = readOnce()
+            if (screen.pkg == packageName || screen.pkg.isEmpty())
+                return "Docktron itself is in front. Open the app you want read, then ask via the bubble or wake word — or switch back and say “read my screen”." to ""
+            val quoted = Regex("\"([^\"]+)\"")
+            val lines = screen.text.lines().mapNotNull { line ->
+                when {
+                    line.startsWith("App:") -> null
+                    line.startsWith("text ") -> quoted.find(line)?.groupValues?.get(1)
+                    else -> quoted.find(line)?.groupValues?.get(1)
+                }?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct().take(60)
+            if (lines.isEmpty()) "This screen shows me no readable words — some apps hide their content from accessibility." to ""
+            else appName(screen.pkg) to lines.joinToString("\n")
+        } catch (e: Stopped) {
+            (e.message ?: "I can't read that screen.") to ""
+        } catch (_: Exception) {
+            "I couldn't read that screen just now." to ""
+        }
+    }
+
     private fun hangUp() = calls.toList().forEach { c -> Thread { c.disconnect() }.start() }
 
     /** Does the request, off the main thread. Returns what to tell the user. */

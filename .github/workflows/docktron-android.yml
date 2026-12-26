@@ -46,6 +46,9 @@ jobs:
             if [ -d "$d/com/ultron/phone" ]; then mkdir -p "$d/com/docknd"; mv "$d/com/ultron/phone" "$d/com/docknd/docktron"; rmdir "$d/com/ultron" 2>/dev/null || true; fi
           done
           grep -rn 'com.ultron' app/src/main/AndroidManifest.xml app/build.gradle.kts || true
+      - name: Kotlin unit tests (offline rules, Pilot, voice, updates)
+        working-directory: android/src-tauri/gen/android
+        run: ./gradlew testDebugUnitTest --tests 'com.docknd.docktron.*'
       - name: Increasing versionCode
         run: |
           CODE=$((2000 + GITHUB_RUN_NUMBER))
@@ -113,7 +116,7 @@ jobs:
       - name: Tauri desktop bundle (experimental)
         shell: bash
         working-directory: frontend
-        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.6.0"}'
+        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.7.0"}'
       - uses: actions/upload-artifact@v4
         with:
           name: Docktron-desktop-${{ matrix.os }}

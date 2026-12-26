@@ -7,6 +7,16 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.7.0',
+    items: [
+      ['Offline commands, instantly', 'Docktron now understands plain commands before any AI: call by name, text and WhatsApp drafts, alarms and timers, torch, volume and brightness, settings pages, open apps, notes, clipboard, storage, battery, time and date — no brain, no key, no network, and fully working in Offline mode.'],
+      ['Approval before anything leaves', 'Calling, sending, sharing and deleting always ask first with tap chips, and drafts open ready for you to press send — Docktron never sends silently. Banking and password apps, screens and secrets are refused, and every command is audit-logged.'],
+      ['It learns your phrasing', 'Say “when I say lights out, I mean torch off”, or correct Docktron with “no, I meant …”, and it remembers your words on this phone. Ambiguous commands ask with chips instead of guessing. View or delete learned phrases in Essentials.'],
+      ['Read my screen, cached weather, remember', '“Read my screen” summarises the visible words through Pilot with codes and passwords hidden. Weather shows its last fetched copy with a timestamp when offline. “Remember that…” and “what do you remember?” keep facts on this phone.'],
+      ['Tap-to-try self-test', 'The self-test now lists every offline command with an example you can tap to try straight away, alongside everything from earlier versions — nothing removed or buried.'],
+    ],
+  },
+  {
     version: '0.6.0',
     items: [
       ['Faster, smaller Docktron', 'Chat now opens sooner — heavy panels load only when you open them — and the app itself is much smaller, with native code optimised and stripped. Long chats scroll smoothly.'],
