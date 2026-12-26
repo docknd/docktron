@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import DotCore from './DotCore';
-import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES, makePersona, personaAllowed, dockTier, type Persona, type DockStep } from './logic';
+import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES, makePersona, personaAllowed, dockTier, autonomyAllows, type Autonomy, type Persona, type DockStep } from './logic';
 import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
@@ -49,6 +49,7 @@ export default function Hud(){
   const [showPw,setShowPw]=useState(false);
   const [dockSteps,setDockSteps]=useState<DockStep[]>([]);
   const [dockPaused,setDockPaused]=useState(false);
+  const [autonomy,setAutonomy]=useState<Autonomy>((store.get('autonomy','trusted-persona') as Autonomy));
   const dockLog=(label:string)=>setDockSteps(s=>[...s.slice(-7),
     {id:Date.now()+s.length,label,tier:dockTier(label),status:dockTier(label)==='never'?'blocked':'running'}]);
   const rmsRef=useRef(0);
@@ -172,7 +173,7 @@ export default function Hud(){
       setBrowserOn(true); setBrowserUrl(url); setState('acting');
       if(native()){ try{await inv('plugin:docktronbrowser|open',{url,manual:true});}catch(e){ setCaption('Browser: '+String(e)); } }
       await reply('Opening '+url,false); setState('idle'); return; }
-    if(/\b(send|post|delete|buy|pay|whatsapp|text|message)\b/i.test(effective)&&!approval){
+    if(/\b(send|post|delete|buy|pay|whatsapp|text|message)\b/i.test(effective)&&!approval&&!autonomyAllows(autonomy,effective,!!persona)){
       dockLog('Approval needed: '+effective); setApproval({text:effective,run:()=>{ setApproval(null);
         void (async()=>{ // VoiceID/PIN gate for sensitive actions only; casual chat stays open
           if(native()&&store.get('voiceEnrolled')==='1'){
@@ -337,6 +338,9 @@ export default function Hud(){
           <button className="btn small" onClick={()=>dockLog('Handover: CAPTCHA/password/verification — you complete it, then tap Resume')}>Handover</button>
           <button className="btn small stop-red" onClick={()=>void stopAll()}>STOP</button>
         </div>
+        <div className="row"><span className="dim">Autonomy:</span>{(['supervised','trusted-persona','locked'] as Autonomy[]).map(a=>
+          <button key={a} className={'btn small'+(autonomy===a?' primary':'')} onClick={()=>{setAutonomy(a);store.set('autonomy',a);dockLog('Autonomy: '+a);}}>{a==='trusted-persona'?'Trusted Persona':a==='supervised'?'Supervised':'Locked'}</button>)}
+          <span className="dim">Trusted = alias tasks end-to-end, watch/STOP anytime, summary after. Real identity/banking/payment always locked.</span></div>
         <form className="composer" onSubmit={(e)=>{e.preventDefault();const t=composer;setComposer('');dockLog('Quick: '+t);void handle(t);}}>
           <input value={composer} onChange={(e)=>setComposer(e.target.value)} placeholder="Quick command… (routines: timer, torch, search…)" />
           <button className="btn primary" type="submit">Run</button></form>
