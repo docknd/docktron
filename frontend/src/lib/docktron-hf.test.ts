@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { parseHfLink, ramWarning } from "./docktron-hf";
+
+describe("parseHfLink", () => {
+  it("repo URL", () => {
+    expect(parseHfLink("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF"))
+      .toEqual({ repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF", revision: "main" });
+  });
+  it("shorthand", () => {
+    expect(parseHfLink("bartowski/SmolLM2-360M-Instruct-GGUF").repo).toContain("SmolLM2");
+  });
+  it("resolve file URL", () => {
+    const r = parseHfLink("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf");
+    expect(r.filePath).toBe("qwen2.5-1.5b-instruct-q4_k_m.gguf");
+    expect(r.revision).toBe("main");
+  });
+  it("blob litertlm URL", () => {
+    const r = parseHfLink("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/main/gemma-4-E2B-it.litertlm");
+    expect(r.filePath).toEndWith(".litertlm");
+  });
+  it("rejects non-HF", () => {
+    expect(() => parseHfLink("https://example.com/a/b")).toThrow(/huggingface/);
+  });
+});
+
+describe("ramWarning", () => {
+  it("warns too big", () => { expect(ramWarning(2.5e9, 4)).toMatch(/too big/); });
+  it("fits small", () => { expect(ramWarning(0.27e9, 4)).toMatch(/should fit/); });
+});
