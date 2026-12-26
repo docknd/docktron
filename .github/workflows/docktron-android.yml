@@ -75,7 +75,7 @@ jobs:
           echo "$KS_B64" | base64 -d > /tmp/docktron.jks
           BT=$ANDROID_HOME/build-tools/36.0.0
           $BT/zipalign -f -p 4 out/Docktron-debug.apk out/aligned.apk
-          $BT/apksigner sign --ks /tmp/docktron.jks --ks-pass "pass:$KS_PW" --key-alias "$KS_ALIAS" --key-pass "pass:$KS_PW" --out out/Docktron-debug.apk out/aligned.apk
+          $BT/apksigner sign --ks /tmp/docktron.jks --ks-pass "pass:$KS_PW" --ks-key-alias "$KS_ALIAS" --key-pass "pass:$KS_PW" --out out/Docktron-debug.apk out/aligned.apk
           $BT/apksigner verify --print-certs out/Docktron-debug.apk | head -3
           rm -f /tmp/docktron.jks out/aligned.apk
       - uses: actions/upload-artifact@v4
