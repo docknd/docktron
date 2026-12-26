@@ -25,6 +25,10 @@ import { Phase4Panel } from "./docktron/Phase4Panel";
 import { Phase5Panel } from "./docktron/Phase5Panel";
 import { EssentialsPanel } from "./docktron/EssentialsPanel";
 import { browserState, isBlockedSite } from "../lib/docktron-agent-browser";
+import {
+  BROWSER_RESULT_EVENT, lastBrowserResult, parseBrowserIntent, queueBrowserTask,
+  resultForChat, sensitiveTaskRefusal, type BrowserResult,
+} from "../lib/docktron-visible-browser";
 import { connectorStatusList } from "../lib/docktron-connectors";
 import { importDocumentFile, listDocs, listFacts } from "../lib/docktron-memory";
 import { widgetBrief } from "../lib/docktron-native";
@@ -85,6 +89,31 @@ export function PhoneHome(p: {
   const [name, setName] = useState(getAssistantName());
   const [ggufModels, setGgufModels] = useState<string[]>([]);
   const [attachment, setAttachment] = useState<{ name: string; image?: string } | null>(null);
+  // Browsing turns live here (queued from chat, answered with sources) so the
+  // thread shows them even though the work happens in the Browser tab.
+  const [browserLines, setBrowserLines] = useState<HomeLine[]>(() => {
+    try { return JSON.parse(localStorage.getItem("docktron.browser.chatLines") || "[]") as HomeLine[]; }
+    catch { return []; }
+  });
+  const addBrowserLines = (lines: HomeLine[]) => setBrowserLines((old) => {
+    const next = [...old, ...lines].slice(-24);
+    try { localStorage.setItem("docktron.browser.chatLines", JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  });
+  useEffect(() => {
+    const onResult = (event: Event) => {
+      const result = (event as CustomEvent<BrowserResult>).detail ?? lastBrowserResult();
+      if (!result) return;
+      setBrowserLines((old) => {
+        if (old.some((l) => l.meta === `browser-result:${result.id}`)) return old;
+        const next = [...old, { role: "docktron" as const, text: resultForChat(result), meta: `browser-result:${result.id}` }].slice(-24);
+        try { localStorage.setItem("docktron.browser.chatLines", JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+    };
+    window.addEventListener(BROWSER_RESULT_EVENT, onResult);
+    return () => window.removeEventListener(BROWSER_RESULT_EVENT, onResult);
+  }, []);
   const [fileNote, setFileNote] = useState("");
   const gemma = useGemma();
   const status = brainStatus(p.link, gemma, p.linked, ggufModels);
@@ -120,6 +149,30 @@ export function PhoneHome(p: {
   const openBrain = () => setView("brain");
   const closeBrain = () => { localStorage.setItem("docktron.setup", "1"); setView("main"); };
 
+  /** Home chat browsing: "search/open/check the price/fill…" opens the
+   *  Browser tab and runs visibly there; the answer returns here with sources. */
+  const askOrBrowse = (text: string, image?: string) => {
+    if (!image) {
+      const refusal = sensitiveTaskRefusal(text);
+      if (refusal) {
+        addBrowserLines([{ role: "user", text }, { role: "docktron", text: refusal }]);
+        return;
+      }
+      const intent = parseBrowserIntent(text);
+      if (intent) {
+        addBrowserLines([
+          { role: "user", text },
+          { role: "docktron", text: "Opening the Browser tab — watch the page, follow the steps, and tap Take over any time you want control. I will bring the answer and sources back here." },
+        ]);
+        queueBrowserTask(intent);
+        p.onTab("browser");
+        setView("main");
+        return;
+      }
+    }
+    p.onAsk(text, image);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const text = p.draft.trim();
@@ -128,7 +181,7 @@ export function PhoneHome(p: {
     const ask = text || (attachment?.image ? "Describe this photo" : `Summarise ${attachment?.name ?? "the document I added"} for me`);
     const image = attachment?.image;
     setAttachment(null);
-    p.onAsk(ask, image);
+    askOrBrowse(ask, image);
   };
 
   const pickFile = async (file: File) => {
@@ -204,12 +257,12 @@ export function PhoneHome(p: {
               )}
 
               <div className="dh-thread" ref={threadRef} aria-live="polite">
-                {p.log.length === 0 ? (
+                {p.log.length === 0 && browserLines.length === 0 ? (
                   <div className="dh-empty">
                     <h1>Hi, I'm {name}.</h1>
                     <p>Ask me anything, talk to me, show me something with the camera, or add a photo or document. Everything Docktron does is in the bar below — nothing is hidden.</p>
                   </div>
-                ) : p.log.map((l, i) => (
+                ) : [...p.log, ...browserLines].map((l, i) => (
                   <div key={i} className={`dh-msg dh-${l.role}`}>
                     {l.role === "docktron" && <div className="dh-avatar sm" aria-hidden>{name.slice(0, 1).toUpperCase()}</div>}
                     <div className="dh-bubble">
@@ -222,7 +275,8 @@ export function PhoneHome(p: {
               </div>
 
               <div className="dh-chips" aria-label="Suggestions">
-                {CHIPS.map((c) => <button key={c} type="button" onClick={() => p.onAsk(c)}>{c}</button>)}
+                {CHIPS.map((c) => <button key={c} type="button" onClick={() => askOrBrowse(c)}>{c}</button>)}
+                <button type="button" onClick={() => askOrBrowse("Search for today's top news")}>Search the web</button>
                 <button type="button" onClick={() => openSection("voice")}>Wake word &amp; models</button>
                 <button type="button" onClick={() => p.onTab("browser")}>Browse for me</button>
               </div>
@@ -267,7 +321,7 @@ export function PhoneHome(p: {
           {p.tab === "browser" && (
             <section className="dh-page" aria-label="Browser">
               <h1 className="dh-title">Browser</h1>
-              <p className="dh-sub">{name} opens pages, reads them, clicks and fills forms for you — with approvals, a STOP button, and banking/password sites refused. Memory, documents, routines and notifications live here too.</p>
+              <p className="dh-sub">Watch {name} browse: the live page is right here, with its address bar, step log, Take over / Give back and STOP. Ask in Chat — “search for…”, “open…”, “check the price of…” — and the answer comes back with sources. Memory, documents, routines and notifications live below too.</p>
               <Phase2Panel />
             </section>
           )}
