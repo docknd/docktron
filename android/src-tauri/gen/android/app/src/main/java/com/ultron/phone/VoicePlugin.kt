@@ -606,6 +606,25 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         VoiceEngine.start(activity, mode)
     }
 
+    /** Sub-50ms micro-feedback: haptic + soft chime, fired on tap/wake. */
+    @Command
+    fun feedback(invoke: Invoke) {
+        try {
+            val vib = activity.getSystemService(android.os.Vibrator::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                vib?.vibrate(android.os.VibrationEffect.createOneShot(18, 90))
+            } else @Suppress("DEPRECATION") vib?.vibrate(18)
+        } catch (_: Exception) {}
+        Thread {
+            try {
+                val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 35)
+                tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 70)
+                Thread.sleep(120); tone.release()
+            } catch (_: Exception) {}
+        }.start()
+        invoke.resolve()
+    }
+
     @Command
     fun qr(invoke: Invoke) {
         val args = invoke.parseArgs(QrArgs::class.java)

@@ -151,7 +151,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     private fun engine(): Engine {
         engine?.let { return it }
         fun start(b: Backend) = Engine(
-            EngineConfig(model.path, b, visionBackend = b, maxNumTokens = 4096, cacheDir = activity.cacheDir.path)
+            EngineConfig(model.path, b, visionBackend = b, maxNumTokens = 2048, cacheDir = activity.cacheDir.path)
         ).also { it.initialize() }
         if (prefs.getInt(GPU_STRIKES, 0) < 2) {
             strike()
@@ -246,6 +246,8 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
             (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
         }.totalMem
         out.put("lowMemory", ram < 5_500_000_000) // phones sold as "6 GB" report a little less
+        out.put("ramGb", ram / 1_000_000_000.0)
+        out.put("ramTier", when { ram < 6_000_000_000 -> "small"; ram < 10_000_000_000 -> "mid"; else -> "big" })
         out.put("done", 0)
         out.put("state", when {
             model.exists() -> "ready"
@@ -288,6 +290,13 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                 checking = false
             }
         }
+    }
+
+    /** Auto-unload / OOM fallback: free the engine; instant commands keep working. */
+    @Command
+    fun gemmaunload(invoke: Invoke) {
+        work.execute { synchronized(lock) { try { engine?.close() } catch (_: Throwable) {}; engine = null } }
+        invoke.resolve(JSObject().apply { put("unloaded", true) })
     }
 
     @Command
@@ -406,7 +415,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private companion object {
-        val CLOUDS = setOf("integrate.api.nvidia.com", "api.anthropic.com", "api.z.ai")
+        val CLOUDS = setOf("integrate.api.nvidia.com", "api.anthropic.com", "api.z.ai", "openrouter.ai", "generativelanguage.googleapis.com")
         val PAGES = mapOf(
             "openrouter" to "https://openrouter.ai/settings/keys",
             "nvidia" to "https://build.nvidia.com/settings/api-keys",

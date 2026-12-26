@@ -24,6 +24,7 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
     buildTypes {
         getByName("debug") {
@@ -75,8 +76,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3") // reads the PC's link code
     // Gemma on the phone. 0.17+ needs a newer Kotlin than this project has.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
-    // GGUF models on the phone (llama.cpp via Llamatik). Needs minSdk 26.
-    implementation("com.llamatik:library:1.10.1")
+    // P2: ONE local LLM runtime only (LiteRT-LM Gemma above). Llamatik/GGUF
+    // removed — its .so payload was the second runtime bloating the APK.
     // On-device wake-word keyword spotting (sherpa-onnx, Apache-2.0).
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     // Unpacks the wake-word model archive downloaded in-app.

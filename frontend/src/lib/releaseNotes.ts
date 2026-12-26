@@ -7,6 +7,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.9.0',
+    items: [
+      ['Live conversation', 'Docktron sends after about a second of silence, speaks sentence by sentence in a UK voice, reopens the mic for follow-ups, and a tap interrupts instantly. Double-tap the core or press Volume Down twice to stop everything.'],
+      ['Instant commands + one brain', 'Timers with a ticking pill, alarms, torch, volume, brightness, battery, media and open-app work offline in about a tenth of a second. One on-device brain only (Gemma) — the second model runtime is gone, so the app is smaller. Optional free Google, NVIDIA or OpenRouter keys live in Android Keystore; offline is the default.'],
+      ['Jarvis speed & presence', 'Safe commands pre-warm while you are still speaking, tap feedback is instant with a cyan ripple, Pilot shows where it will tap (or Coach mode highlights for you), and touching the screen pauses Pilot immediately.'],
+      ['Spoken setup', 'First launch: one mic prompt, a UK greeting, three quick questions, then voice models download in the background.'],
+    ],
+  },
+  {
     version: '0.8.0',
     items: [
       ['Clean HUD, real listening', 'Docktron is one Dot Core on near-black glass, edge to edge with no white bars on phone or tablet. Listening only shows when the microphone is really recording — the core moves with your actual voice level.'],

@@ -11,6 +11,18 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  private var volumeDownAt = 0L
+  override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+    if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN && event?.repeatCount == 0) {
+      val now = System.currentTimeMillis()
+      if (now - volumeDownAt < 700) {
+        VoiceEngine.stop(this)
+        PilotService.on?.halt("You pressed Volume Down twice, so I stopped.")
+      }
+      volumeDownAt = now
+    }
+    return super.onKeyDown(keyCode, event)
+  }
   override fun onCreate(savedInstanceState: Bundle?) {
     // P1: true edge-to-edge on #04070F. Transparent bars, light icons,
     // no contrast scrim (the white/grey bars on tablet), insets handled
