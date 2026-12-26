@@ -22,7 +22,7 @@ fn main() {
                     "gemmawarm",
                     "gemmaget",
                     "gemmastatus",
-                    "gemmadelete",
+                    "gemmadelete", "litertdownload", "litertstatus", "litertselect", "litertdelete",
                     "open",
                     "paste",
                     "vaultget",
@@ -34,6 +34,7 @@ fn main() {
             .plugin("docktronupdate", plugin(&["state", "get", "install"]))
             .plugin("docktronbubble", plugin(&["state", "show", "hide", "allow"]))
             .plugin("docktronnotify", plugin(&["state", "allow", "list", "clear"]))
+            .plugin("docktronextra", plugin(&["alarmSchedule", "alarmCancel", "alarmStatus", "alarmAllow", "wakeStart", "wakeStop", "wakeStatus", "wakePending", "assistantStatus", "assistantRequest", "wakeModelDownload", "ggufDownload", "ggufStatus", "ggufChat", "ggufDelete", "vaultSet", "vaultGet", "vaultDelete", "widgetBrief"]))
             .plugin("docktronbrowser", plugin(&["open", "navigate", "show", "close", "stop", "state", "back", "forward", "reload", "scroll", "newTab", "switchTab", "closeTab", "cookies", "screenshot", "snapshot", "click", "fill"])),
     )
     .expect("tauri build");
