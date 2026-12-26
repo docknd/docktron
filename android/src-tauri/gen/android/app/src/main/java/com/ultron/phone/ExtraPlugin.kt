@@ -86,9 +86,9 @@ class ExtraVaultKeyArgs {
 }
 
 @InvokeArg
-@InvokeArg
 class AliasArgs { var apiKey: String = ""; var hostname: String = "" }
 
+@InvokeArg
 class WidgetBriefArgs {
     var name: String = ""
     var brief: String = ""
