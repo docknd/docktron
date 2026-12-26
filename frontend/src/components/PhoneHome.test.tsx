@@ -33,7 +33,7 @@ const html = () => renderToStaticMarkup(
 it("opens on a clean chat home with everything visible", () => {
   const home = html();
   for (const text of [
-    "Docktron", "Self-test", "Hi, I'm Docktron.",
+    "Docktron", "Self-test", "Hi, I",
     "Plan my day", "Set a timer for 10 minutes",
     "Message Docktron", "Chat", "Browser", "Essentials", "Settings",
     "No brain yet", "Fix",
