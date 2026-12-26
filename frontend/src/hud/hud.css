@@ -56,3 +56,9 @@ color:var(--ink);border-radius:12px;padding:12px;font-size:16px;min-width:0}
 .tap-ripple{position:absolute;width:90px;height:90px;border-radius:50%;border:3px solid #00e5ff;
 pointer-events:none;animation:ripple .55s ease-out forwards}
 @keyframes ripple{from{transform:scale(.4);opacity:.95}to{transform:scale(2.6);opacity:0}}
+
+.command-dock{border:1px solid var(--line);background:rgba(3,8,14,.92);border-radius:16px;padding:12px 14px;margin:8px 0;font-family:ui-monospace,Menlo,Consolas,monospace}
+.command-dock strong{letter-spacing:.28em;font-size:12px;color:#a5f3fc}
+.dock-log{font-size:13px;line-height:1.7;max-height:9em;overflow:auto;margin:8px 0;color:#cfeeff}
+.tier.safe{color:#34d399}.tier.ask{color:#fbbf24}.tier.never{color:#f87171}
+.btn.stop-red{background:#7f1d1d;color:#fff;border-color:#ef4444;font-weight:700}
