@@ -5,6 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { getAssistantName, getMode, setAssistantName, setMode, type ConnectionMode } from "../../lib/docktron-safety";
 import { NOTES } from "../../lib/releaseNotes";
 import { Btn, GhostBtn, Grid, Note, Row, Section, download, inputStyle } from "./ui";
+import {
+  COMMAND_CATALOG, deleteLearnedPhrase, deleteNote, learnPhrase,
+  listLearnedPhrases, listNotes, searchNotes,
+} from "../../lib/docktron-offline";
 
 const CRASH_KEY = "docktron.lastError";
 export function installCrashCapture() {
@@ -34,6 +38,11 @@ export function EssentialsPanel() {
   const [perm, setPerm] = useState<Record<string, string>>({});
   const [storage, setStorage] = useState("");
   const [step, setStep] = useState(0);
+  const [learned, setLearned] = useState(() => listLearnedPhrases());
+  const [teachPhrase, setTeachPhrase] = useState("");
+  const [teachCommand, setTeachCommand] = useState("");
+  const [noteQuery, setNoteQuery] = useState("");
+  const [notes, setNotes] = useState(() => listNotes());
 
   useEffect(() => { installCrashCapture(); }, []);
   const refreshPerms = async () => {
@@ -53,7 +62,7 @@ export function EssentialsPanel() {
   return (
     <Grid>
       <Section title="Welcome — set up Docktron" hint="One minute, no code. You can change everything later.">
-        <Note>New in 0.4.1: visible browser in the Browser tab — watch Docktron browse, Take over / Give back, step log, chat tasks with sources. Plus the 0.4.0 chat-first home, brain wizard, instant commands and self-test. Everything from earlier versions is still here — tap a card above, land on the feature.</Note>
+        <Note>New in 0.7.0: HUD home — tap the core to talk on phone, BIG LAYER on tablet/desktop; offline commands, microphone fix and resumable updates. Visible browser in the Browser tab — watch Docktron browse, Take over / Give back, step log, chat tasks with sources. Plus the 0.4.0 chat-first home, brain wizard, instant commands and self-test. Everything from earlier versions is still here — tap a card above, land on the feature.</Note>
         {step === 0 && (<>
           <Note>1 of 3 — What should your assistant be called?</Note>
           <Row><input style={{ ...inputStyle, flex: 1 }} value={name} onChange={(e) => setName(e.target.value)} />
@@ -85,6 +94,45 @@ export function EssentialsPanel() {
           <li>Drag the widget where you want it, then let go. Resize it by long-pressing and dragging its edges.</li>
         </ol>
         <Note>To remove it: long-press the widget and drag it to Remove. If Docktron isn't in the widget list, open Docktron once, then check again — some launchers only list widgets after the app has run. Exact wording varies a little by phone maker.</Note>
+      </Section>
+
+      <Section title="⚡ Offline commands & learned phrases" hint="Instant commands run on this phone with no brain, key or network — even in Offline mode. Calling, sending, sharing and deleting always ask first.">
+        {COMMAND_CATALOG.map((c) => (
+          <Note key={c.name}><strong>{c.name}</strong> ({c.verdict}) — try “{c.example}”. {c.detail}</Note>
+        ))}
+        <h4 style={{ margin: "12px 0 6px" }}>Your learned phrases</h4>
+        {learned.length === 0 && <Note>None yet. Say “when I say lights out, I mean torch off”, or teach one here.</Note>}
+        {learned.map((l) => (
+          <Row key={l.phrase}>
+            <span style={{ flex: 1, fontSize: 14 }}>“{l.phrase}” → {l.command}</span>
+            <GhostBtn onClick={() => {
+              if (window.confirm(`Forget “${l.phrase}”?`)) { deleteLearnedPhrase(l.phrase); setLearned(listLearnedPhrases()); }
+            }}>Delete</GhostBtn>
+          </Row>
+        ))}
+        <Row>
+          <input style={{ ...inputStyle, flex: 1 }} placeholder="When I say…" value={teachPhrase} onChange={(e) => setTeachPhrase(e.target.value)} />
+          <input style={{ ...inputStyle, flex: 1 }} placeholder="I mean… (e.g. torch off)" value={teachCommand} onChange={(e) => setTeachCommand(e.target.value)} />
+          <Btn onClick={() => {
+            const saved = learnPhrase(teachPhrase, teachCommand);
+            setStatus(saved ? `Learned: “${saved.phrase}” → ${saved.command}` : "That command isn't one Docktron can run offline, so it wasn't saved.");
+            setLearned(listLearnedPhrases());
+          }}>Teach</Btn>
+        </Row>
+        <h4 style={{ margin: "12px 0 6px" }}>Notes on this phone</h4>
+        <Row>
+          <input style={{ ...inputStyle, flex: 1 }} placeholder="Search notes…" value={noteQuery}
+            onChange={(e) => { setNoteQuery(e.target.value); setNotes(searchNotes(e.target.value)); }} />
+        </Row>
+        {notes.length === 0 && <Note>No notes yet. Say “note buy milk”.</Note>}
+        {notes.map((n) => (
+          <Row key={n.id}>
+            <span style={{ flex: 1, fontSize: 14 }}>{n.text}</span>
+            <GhostBtn onClick={() => {
+              if (window.confirm("Delete this note?")) { deleteNote(n.id); setNotes(searchNotes(noteQuery)); }
+            }}>Delete</GhostBtn>
+          </Row>
+        ))}
       </Section>
 
       <Section title="Updates" hint="Docktron checks docknd/docktron releases on GitHub. Download & install happens in-app; Android always asks you to confirm — never silent. Your settings and memory stay.">
