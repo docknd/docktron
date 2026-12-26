@@ -11,7 +11,7 @@ for (const [w,h] of views) {
   await page.waitForTimeout(900);
   await page.screenshot({ path: `screenshots/idle-${w}x${h}.png` });
   // 2-pane: type a search, browser pane opens beside/above core
-  await page.getByText('⌨ Type').click();
+  await page.getByText('Type').click();
   await page.getByPlaceholder('Type to Docktron…').fill('search for docktron');
   await page.getByText('Send').click();
   await page.waitForTimeout(700);
