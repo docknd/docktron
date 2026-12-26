@@ -48,10 +48,10 @@ export function DocktronPage() {
   // Jump to the section anchor once its panel has rendered.
   useEffect(() => {
     if (!section) return;
-    const timer = setTimeout(() => {
+    const timers = [80, 300, 700].map((ms) => setTimeout(() => {
       document.getElementById(`docktron-${section}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 80);
-    return () => clearTimeout(timer);
+    }, ms));
+    return () => timers.forEach(clearTimeout);
   }, [tab, section]);
 
   const go = (next: DocktronTab, nextSection?: string) =>
