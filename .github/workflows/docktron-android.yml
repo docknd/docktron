@@ -46,9 +46,6 @@ jobs:
             if [ -d "$d/com/ultron/phone" ]; then mkdir -p "$d/com/docknd"; mv "$d/com/ultron/phone" "$d/com/docknd/docktron"; rmdir "$d/com/ultron" 2>/dev/null || true; fi
           done
           grep -rn 'com.ultron' app/src/main/AndroidManifest.xml app/build.gradle.kts || true
-      - name: Initialize Android project
-        working-directory: android
-        run: ../frontend/node_modules/.bin/tauri android init --ci --skip-targets-install
       - name: Increasing versionCode
         run: |
           CODE=$((2000 + GITHUB_RUN_NUMBER))
