@@ -73,3 +73,11 @@ export function injectPersona(template:string,p:Persona):string{
     .replaceAll('{{VAULT_PASSWORD}}','[password stays in vault — paste it yourself]');
 }
 export type AliasProvider='manual'|'simplelogin'|'addy'|'catch-all';
+
+export type Autonomy='supervised'|'trusted-persona'|'locked';
+export function autonomyAllows(level:Autonomy,label:string,usingPersona:boolean):boolean{
+  const tier=dockTier(label); if(tier==='never') return false;
+  if(level==='locked') return tier==='safe';
+  if(level==='trusted-persona') return usingPersona; // alias tasks end-to-end within his instruction; real identity stays supervised
+  return tier==='safe';
+}
