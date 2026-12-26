@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import DotCore from './DotCore';
-import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES, makePersona, personaAllowed, type Persona } from './logic';
+import { BANK_REFUSAL, fmtClock, isBanking, layoutFor, parseTimer, ramTier, splitSentences, teachParse, type CoreState, speculative, CUES, makePersona, personaAllowed, dockTier, type Persona, type DockStep } from './logic';
 import { parseCommand, runCommand } from '../lib/commands';
 import { NOTES } from '../lib/releaseNotes';
 import { download as dlUpdate, findUpdate, install as installUpdate, phoneApp } from '../lib/update';
@@ -47,6 +47,10 @@ export default function Hud(){
   const [personaKey,setPersonaKey]=useState('');
   const [persona,setPersona]=useState<Persona|null>(null);
   const [showPw,setShowPw]=useState(false);
+  const [dockSteps,setDockSteps]=useState<DockStep[]>([]);
+  const [dockPaused,setDockPaused]=useState(false);
+  const dockLog=(label:string)=>setDockSteps(s=>[...s.slice(-7),
+    {id:Date.now()+s.length,label,tier:dockTier(label),status:dockTier(label)==='never'?'blocked':'running'}]);
   const rmsRef=useRef(0);
   const busyRef=useRef(false);
   const stopRef=useRef(false);
@@ -158,7 +162,7 @@ export default function Hud(){
     }
     const search=effective.match(/^(?:search(?: the web)? for|look up|google)\s+(.+)/i);
     if(search){ const q=search[1];
-      setBrowserOn(true); setBrowserUrl('https://duckduckgo.com/?q='+encodeURIComponent(q));
+      setBrowserOn(true); dockLog('Search: '+q); setBrowserUrl('https://duckduckgo.com/?q='+encodeURIComponent(q));
       setState('acting'); await reply(`Searching for ${q} — watch the page, tap Take over any time.`,false);
       if(native()){ try{await inv('plugin:docktronbrowser|open',{url:'https://duckduckgo.com/?q='+encodeURIComponent(q),manual:false});}catch(e){ setCaption('Browser: '+String(e)); } }
       setState('idle'); return; }
@@ -169,7 +173,7 @@ export default function Hud(){
       if(native()){ try{await inv('plugin:docktronbrowser|open',{url,manual:true});}catch(e){ setCaption('Browser: '+String(e)); } }
       await reply('Opening '+url,false); setState('idle'); return; }
     if(/\b(send|post|delete|buy|pay|whatsapp|text|message)\b/i.test(effective)&&!approval){
-      setApproval({text:effective,run:()=>{ setApproval(null);
+      dockLog('Approval needed: '+effective); setApproval({text:effective,run:()=>{ setApproval(null);
         void (async()=>{ // VoiceID/PIN gate for sensitive actions only; casual chat stays open
           if(native()&&store.get('voiceEnrolled')==='1'){
             setCaption('Checking it is you — say a few words…');
@@ -318,6 +322,25 @@ export default function Hud(){
         </section>
       ):corePane}
 
+
+      {(browserOn||state==='acting'||dockSteps.length>0)&&<section className="command-dock" aria-label="Command dock">
+        <div className="row between"><strong>COMMAND DOCK</strong>
+          <span className="dim">{dockPaused?'PAUSED — you have control':'Highlight before tap · secrets as {{VAULT_ALIAS}}'}</span></div>
+        <div className="dock-log">{dockSteps.map(s=><div key={s.id}>
+          <span className={'tier '+s.tier}>{s.tier.toUpperCase()}</span> {s.label} <span className="dim">[{s.status}]</span></div>)}
+          {!dockSteps.length&&<div className="dim">Queue empty. Say a command or use quick bar.</div>}</div>
+        <div className="row">
+          <button className="btn small" onClick={()=>{setDockPaused(true);dockLog('Paused for takeover');
+            if(native())void inv('plugin:docktronbrowser|pause').catch(()=>undefined);}}>Pause / Take over</button>
+          <button className="btn small" onClick={()=>{setDockPaused(false);dockLog('Resumed');
+            if(native())void inv('plugin:docktronbrowser|resume').catch(()=>undefined);}}>Resume</button>
+          <button className="btn small" onClick={()=>dockLog('Handover: CAPTCHA/password/verification — you complete it, then tap Resume')}>Handover</button>
+          <button className="btn small stop-red" onClick={()=>void stopAll()}>STOP</button>
+        </div>
+        <form className="composer" onSubmit={(e)=>{e.preventDefault();const t=composer;setComposer('');dockLog('Quick: '+t);void handle(t);}}>
+          <input value={composer} onChange={(e)=>setComposer(e.target.value)} placeholder="Quick command… (routines: timer, torch, search…)" />
+          <button className="btn primary" type="submit">Run</button></form>
+      </section>}
       <nav className="dock">
         <label className="icon-btn" aria-label="Camera"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
           <input type="file" accept="image/*" capture="environment" hidden
