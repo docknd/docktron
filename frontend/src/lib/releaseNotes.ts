@@ -7,6 +7,12 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.3.2',
+    items: [
+      ['Any model: GGUF, LiteRT-LM, Hugging Face', 'Paste a Hugging Face link in Model manager and Docktron lists its GGUF and LiteRT-LM files with size, RAM warning and SHA-256, then downloads (resumable) and uses your pick. Any .litertlm works, not just Gemma; gated models take your HF token from the Keystore vault.'],
+    ],
+  },
+  {
     version: '0.3.1',
     items: [
       ['Wake word that actually listens', 'The wake phrase now uses a dedicated on-device keyword spotter: download the small model once in Voice, Wake word, switch it on, and say the phrase. No internet, no beeps, with a live test screen, sensitivity control and auto-off timer.'],
