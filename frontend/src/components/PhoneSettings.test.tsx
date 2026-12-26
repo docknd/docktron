@@ -31,7 +31,7 @@ beforeEach(() => {
 it('lists every topic with its value now, About and help last', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
-  expect(names).toEqual(['AI and keys', 'Your PC', 'Voice and language', 'Conversation', 'Look and theme', 'About and help']);
+  expect(names).toEqual(['AI and keys', 'Models — GGUF · LiteRT-LM · Hugging Face', 'Your PC', 'Voice and language', 'Conversation', 'Look and theme', 'About and help']);
   for (const now of ['Add a free key', 'Female, English (UK) — default', 'Short replies, calls you sir', 'Neural orb, Docktron red', 'Version 1.0.6']) expect(menu).toContain(now);
 });
 
@@ -43,7 +43,7 @@ it('marks About and help when a new version is out', () => {
 it('keeps every setting reachable', () => {
   const linked = { linked: true, adhd: false };
   const on: [SettingsPage, string[], Partial<Props>?][] = [
-    ['ai', ['OpenRouter', 'NVIDIA', 'Google', 'Claude', 'OpenAI', 'Gemma on this phone', 'Another AI']],
+    ['ai', ['Models — GGUF · LiteRT-LM · Hugging Face link', '1 · GGUF models', '2 · LiteRT-LM models', '3 · Hugging Face — paste a link', 'OpenRouter', 'NVIDIA', 'Google', 'Claude', 'OpenAI', 'Gemma on this phone', 'Another AI']],
     ['gemma', ['Download (2.5 GB']],
     ['other', ['API key', 'Model', 'API address']],
     ['pc', ['Standalone', 'Linked to my PC']],
