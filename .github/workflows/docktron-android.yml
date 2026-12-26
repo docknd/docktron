@@ -1,8 +1,8 @@
-name: Docktron (Android, desktop, web)
+name: Docktron (Android)
 on:
   workflow_dispatch:
   push:
-    branches: ["feat/docktron-*"]
+    branches: ["main", "feat/docktron-*"]
 permissions:
   contents: write
 jobs:
@@ -31,6 +31,11 @@ jobs:
             ~/.gradle/caches
           key: docktron-${{ hashFiles('android/src-tauri/Cargo.lock', 'frontend/package-lock.json') }}
           restore-keys: docktron-
+      - name: Guardrails (no mic/speech JS in HUD, no bundled models)
+        run: |
+          ! grep -rn "getUserMedia\|speechSynthesis\|SpeechRecognition" frontend/src/hud frontend/src/main.tsx
+          ! grep -rn "BusinessPanel\|EssentialsPanel" frontend/src/main.tsx frontend/src/hud
+          echo "HUD is a pure visual stage; Kotlin owns hardware."
       - run: npm install -g npm@11
       - name: Frontend dependencies and build
         working-directory: frontend
@@ -62,6 +67,8 @@ jobs:
           mkdir -p out
           find android/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} out/Docktron-debug.apk \;
           ls -lh out/
+          SIZE=$(stat -c%s out/Docktron-debug.apk); echo "APK bytes: $SIZE"
+          test "$SIZE" -lt 157286400 || { echo "APK over hard 150MB cap"; exit 1; }
       - name: Sign with stable Docktron key (so in-app updates install over)
         env:
           KS_B64: ${{ secrets.DOCKTRON_KEYSTORE_B64 }}
@@ -84,74 +91,11 @@ jobs:
           path: out/Docktron-debug.apk
           if-no-files-found: error
 
-  desktop:
-    name: Desktop (${{ matrix.os }}, experimental)
-    # Experimental: desktop bundles must never block the Android release.
-    continue-on-error: true
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Linux system dependencies (WebKitGTK etc.)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - run: npm install -g npm@11
-      - name: Frontend dependencies and build
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
-      # frontend/src-tauri/tauri.conf.json has frontendDist ../dist
-      # (= frontend/dist), so running the CLI from frontend/ needs no
-      # --config path; the merge below only rebrands the bundle.
-      - name: Tauri desktop bundle (experimental)
-        shell: bash
-        working-directory: frontend
-        run: ./node_modules/.bin/tauri build --config '{"productName":"Docktron","version":"0.7.0"}'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Docktron-desktop-${{ matrix.os }}
-          path: frontend/src-tauri/target/release/bundle/**
-          if-no-files-found: warn
-
-  web:
-    name: Web bundle
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - run: npm install -g npm@11
-      - name: Frontend dependencies and build
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build:tauri
-      - name: Zip web bundle
-        run: |
-          cd frontend
-          zip -r ../Docktron-web.zip dist
-          ls -lh ../Docktron-web.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Docktron-web
-          path: Docktron-web.zip
-          if-no-files-found: error
 
   release:
     name: GitHub Release
-    needs: [android, desktop, web]
-    # Android is the release that matters (in-app updater source): publish
-    # when it succeeded even if an experimental desktop/web build failed.
+    needs: [android]
+    # Android is the release that matters (in-app updater source): publish when Android succeeded.
     if: always() && needs.android.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -159,17 +103,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Publish GitHub Release (APK + desktop/web if present)
+      - name: Publish GitHub Release (APK only)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(python3 -c "import json;print(json.load(open('android/src-tauri/tauri.conf.json'))['version'])")
           TAG="v$VERSION"
-          NOTES="## Docktron $VERSION\n\nHighlights are in the app under Essentials, What's new. Install from inside Docktron: Settings, About and help, Check for updates. Desktop and web builds are experimental."
+          NOTES="## Docktron $VERSION\n\nHighlights are in the app: gear icon, What's new. Install from inside Docktron: gear, Check for updates."
           APK=$(find artifacts -name 'Docktron-debug.apk' | head -1)
           test -n "$APK"
           FILES=("$APK")
-          while IFS= read -r f; do FILES+=("$f"); done < <(find artifacts -path '*Docktron-desktop-*' -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) | sort -u -t/ -k2)
-          while IFS= read -r f; do FILES+=("$f"); done < <(find artifacts -name 'Docktron-web.zip' -type f)
           printf 'Releasing:\n'; printf '  %s\n' "${FILES[@]}"
           gh release create "$TAG" "${FILES[@]}" --title "Docktron $VERSION" --notes "$NOTES" || gh release upload "$TAG" "${FILES[@]}" --clobber
