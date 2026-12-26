@@ -25,6 +25,7 @@ import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
@@ -42,7 +43,10 @@ import org.json.JSONObject
 @InvokeArg
 class ListenArgs {
     var lang: String = "en-GB"
+    var onData: Channel? = null
 }
+@InvokeArg
+class AecArgs { var enabled: Boolean = false }
 
 @InvokeArg
 class SpeakArgs {
@@ -74,6 +78,10 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
     private var pending: Invoke? = null // the listen call still waiting for a sentence
     private var pendingOwner: String = MicRules.OWNER_PUSH_TO_TALK
+    private var eventChannel: Channel? = null
+    private fun emit(type: String, text: String = "", db: Double = VoiceEngine.rmsDb, vad: Boolean = VoiceEngine.vadSpeech) {
+        try { eventChannel?.send(JSObject().apply { put("type", type); put("text", text); put("db", db); put("vad", vad) }) } catch (_: Exception) {}
+    }
     private var requestedOwner: String = MicRules.OWNER_PUSH_TO_TALK
     private var attempts = 0 // retryable recogniser errors in this session
     private var triedUsFallback = false
@@ -157,6 +165,25 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun startListening(invoke: Invoke, owner: String) {
         val args = invoke.parseArgs(ListenArgs::class.java)
+        eventChannel = args.onData
+        // P1: offline engine first — real AudioRecord frames, RMS, Silero/energy
+        // VAD and streaming partials. System recogniser is the explicit fallback.
+        if (WakeKws.isReady(activity)) {
+            activity.runOnUiThread {
+                if (pending != null) { answer(pending, "") }
+                pending = invoke; pendingOwner = owner
+                VoiceEngine.listener = object : VoiceEngine.Listener {
+                    override fun onEvent(type: String, text: String, db: Double, vad: Boolean) = emit(type, text, db, vad)
+                    override fun onFinal(text: String) { activity.runOnUiThread { answer(invoke, text) } }
+                    override fun onWake(keyword: String) {}
+                    override fun onDone(ok: Boolean, said: String) {
+                        if (!ok) activity.runOnUiThread { if (pending === invoke) { pending = null; invoke.reject(said) } }
+                    }
+                }
+                VoiceEngine.start(activity, VoiceEngine.MODE_LISTEN)
+            }
+            return
+        }
         activity.runOnUiThread {
             // Single recogniser owner: push-to-talk pauses the wake loop
             // (WakeService polls MicGate) instead of competing with it —
@@ -258,19 +285,22 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                     else -> fail(invoke, error)
                 }
             }
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) { VoiceEngine.state = "listening"; VoiceEngine.owner = "system-recogniser"; emit("state", "listening") }
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) { VoiceEngine.rmsDb = rmsdB.toDouble().coerceIn(-60.0, 0.0); emit("rms") }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                if (t.isNotEmpty()) { VoiceEngine.partial = t; emit("partial", t) }
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         try {
             r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)
                 putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Docktron", "orb mode", "humanoid mode", "Pilot"))
             })
@@ -439,6 +469,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun stop(invoke: Invoke) {
         offlineStop = true
+        VoiceEngine.stop(activity)
         activity.runOnUiThread {
             destroyRecognizer()
             answer(pending, "") // the page stops waiting too; wake resumes
@@ -447,6 +478,132 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         speaking.values.forEach { it.resolve() }
         speaking.clear()
         invoke.resolve()
+    }
+
+
+    /** Permission bridge: GRANTED / DENIED / OPEN_SETTINGS (denied for good). */
+    @Command
+    fun permissionState(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("result", permissionResult()) })
+    }
+    private fun permissionResult(): String {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) return "GRANTED"
+        val prefs = activity.getSharedPreferences("docktron_voice", android.content.Context.MODE_PRIVATE)
+        val asked = prefs.getInt("micAsked", 0)
+        val rationale = androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+            activity, Manifest.permission.RECORD_AUDIO)
+        return if (asked > 0 && !rationale) "OPEN_SETTINGS" else "DENIED"
+    }
+    @Command
+    fun requestMic(invoke: Invoke) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            invoke.resolve(JSObject().apply { put("result", "GRANTED") }); return
+        }
+        if (permissionResult() == "OPEN_SETTINGS") {
+            invoke.resolve(JSObject().apply { put("result", "OPEN_SETTINGS") }); return
+        }
+        val prefs = activity.getSharedPreferences("docktron_voice", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putInt("micAsked", prefs.getInt("micAsked", 0) + 1).apply()
+        requestPermissionForAlias("microphone", invoke, "micRequestAnswered")
+    }
+    @PermissionCallback
+    private fun micRequestAnswered(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("result", permissionResult()) })
+    }
+
+    /** Hidden telemetry (3-tap version): who owns the mic, real RMS, VAD, partial, latency, last error. */
+    @Command
+    fun telemetry(invoke: Invoke) {
+        invoke.resolve(JSObject().apply {
+            put("micOwner", VoiceEngine.owner)
+            put("micGate", MicGate.owner)
+            put("state", VoiceEngine.state)
+            put("rmsDb", VoiceEngine.rmsDb)
+            put("vad", VoiceEngine.vadSpeech)
+            put("vadKind", VoiceEngine.vadKind)
+            put("partial", VoiceEngine.partial)
+            put("frames", VoiceEngine.frames)
+            put("latencyMs", if (VoiceEngine.firstFrameAt > 0) VoiceEngine.firstFrameAt - VoiceEngine.startedAt else -1)
+            put("lastError", VoiceEngine.lastError)
+            put("permission", permissionResult())
+            put("sttModelReady", WakeKws.isReady(activity))
+            put("sttDownloadState", WakeKws.downloadState)
+            put("sttDownloadDone", WakeKws.downloadDone)
+            put("sttDownloadTotal", WakeKws.MODEL_BYTES)
+            put("voiceModelsState", VoiceModels.state)
+            put("voiceModelsDone", VoiceModels.done)
+            put("voiceModelsTotal", VoiceModels.total)
+            put("sileroReady", VoiceModels.sileroReady(activity))
+            put("speakerReady", VoiceModels.speakerReady(activity))
+            put("wakeDetections", VoiceEngine.detections)
+            put("lastKeyword", VoiceEngine.lastKeyword)
+            put("verifyScore", VoiceEngine.verifyScore)
+            put("log", VoiceEngine.logText().takeLast(4000))
+        })
+    }
+
+    @Command
+    fun saveLog(invoke: Invoke) {
+        Thread {
+            try {
+                val text = "Docktron voice log\n" + VoiceEngine.logText()
+                val name = "docktron-log-" + System.currentTimeMillis() + ".txt"
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    }
+                    val uri = activity.contentResolver.insert(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("Downloads unavailable")
+                    activity.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                } else {
+                    val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS)
+                    java.io.File(dir, name).writeText(text)
+                }
+                invoke.resolve(JSObject().apply { put("said", "Log saved to Downloads as $name") })
+            } catch (e: Exception) {
+                invoke.reject("Could not save log: " + (e.message ?: "unknown"))
+            }
+        }.start()
+    }
+
+    @Command
+    fun setAec(invoke: Invoke) {
+        val a = invoke.parseArgs(AecArgs::class.java)
+        activity.getSharedPreferences("docktron_voice", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("aec", a.enabled).apply()
+        invoke.resolve(JSObject().apply { put("enabled", a.enabled) })
+    }
+
+    /** Silero VAD + speaker-ID models, download-on-demand, SHA-verified. Also fetches STT/KWS model. */
+    @Command
+    fun downloadVoiceModels(invoke: Invoke) {
+        Thread { VoiceModels.download(activity) }.start()
+        if (!WakeKws.isReady(activity)) Thread { WakeKws.download(activity) }.start()
+        invoke.resolve(JSObject().apply { put("state", "downloading") })
+    }
+
+    @Command
+    fun enrolVoice(invoke: Invoke) = voiceId(invoke, VoiceEngine.MODE_ENROL)
+    @Command
+    fun verifyVoice(invoke: Invoke) = voiceId(invoke, VoiceEngine.MODE_VERIFY)
+    private fun voiceId(invoke: Invoke, mode: String) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            invoke.reject("Microphone permission needed first — tap the core once."); return
+        }
+        VoiceEngine.listener = object : VoiceEngine.Listener {
+            override fun onEvent(type: String, text: String, db: Double, vad: Boolean) = emit(type, text, db, vad)
+            override fun onFinal(text: String) {}
+            override fun onWake(keyword: String) {}
+            override fun onDone(ok: Boolean, said: String) {
+                invoke.resolve(JSObject().apply {
+                    put("ok", ok); put("said", said); put("score", VoiceEngine.verifyScore)
+                })
+            }
+        }
+        VoiceEngine.start(activity, mode)
     }
 
     @Command

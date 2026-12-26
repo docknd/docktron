@@ -9,6 +9,8 @@
     <!-- Docktron wake phrase (v0.3.0): opt-in microphone foreground service with a visible notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Docktron bubble (v0.6.0): sticky foreground service so it survives the app being closed. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Docktron's ears (VoicePlugin.kt): asked for the first time you tap the core. -->
@@ -97,6 +99,13 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- VoiceEngine (P1 reboot): single mic owner, foreground mic+mediaPlayback. -->
+        <service
+            android:name=".VoiceEngineService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
 
         <!-- Docktron wake phrase (v0.3.0): opt-in only, persistent "listening" notification, tap to stop. -->
         <service

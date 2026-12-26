@@ -7,6 +7,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '0.8.0',
+    items: [
+      ['Clean HUD, real listening', 'Docktron is one Dot Core on near-black glass, edge to edge with no white bars on phone or tablet. Listening only shows when the microphone is really recording — the core moves with your actual voice level.'],
+      ['Tabs frozen', 'Business, Essentials, Self-test and Chat tabs are removed from the app and parked in the backlog. Swipe up for the conversation, gear for settings.'],
+      ['Hidden telemetry', 'Tap the version number three times in Settings to see who owns the mic, live level, voice detection, partial words and the last error, and save a log to Downloads.'],
+    ],
+  },
+  {
     version: '0.7.0',
     items: [
       ['Tap the core — the HUD is back', 'On your phone Docktron is simple again: one living particle core on near-black glass. Tap it to talk, it answers in a UK voice, one reply line, a slim composer and small dock icons — swipe up for every feature, chat lives in a drawer. On tablet, desktop and web it opens into BIG LAYER: core and greeting left, the live browser centre, approval, brief, wake and model cards right, composer at the bottom. It switches by itself when you rotate or fold — no restart. Five core themes in Settings, Design: Dot Core (default), Neural, Humanoid, Universe and Reactor.'],
