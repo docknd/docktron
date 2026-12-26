@@ -59,6 +59,8 @@ class WakeArgs {
 class GgufDownloadArgs {
     var url: String = ""
     var name: String = ""
+    var sha256: String = ""
+    var token: String = ""
 }
 
 @InvokeArg
@@ -109,6 +111,9 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
     private val ggufWork = Executors.newSingleThreadExecutor()
     private val ggufLock = Any()
     @Volatile private var loadedModel: String = ""
+    @Volatile private var dlName: String = ""
+    @Volatile private var dlBytes: Long = 0
+    @Volatile private var dlTotal: Long = 0
     @Volatile private var pendingWakePhrase: String = WakeService.DEFAULT_PHRASE
     @Volatile private var pendingWakeEngine: String = WakeService.ENGINE_KWS
     @Volatile private var pendingWakeSensitivity: Float = 0.5f
@@ -355,47 +360,44 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             val part = File(modelsDir(), "$name.part")
             var conn: HttpURLConnection? = null
             try {
+                dlName = name; dlBytes = if (part.exists()) part.length() else 0; dlTotal = 0
                 conn = URL(args.url).openConnection() as HttpURLConnection
-                conn.connectTimeout = 20_000
-                conn.readTimeout = 120_000
+                conn.connectTimeout = 20_000; conn.readTimeout = 120_000
                 conn.instanceFollowRedirects = true
                 conn.setRequestProperty("User-Agent", "Docktron")
+                // HF token only ever goes to huggingface.co itself.
+                if (args.token.isNotBlank() && conn.url.host.endsWith("huggingface.co"))
+                    conn.setRequestProperty("Authorization", "Bearer ${args.token}")
+                if (dlBytes > 0) conn.setRequestProperty("Range", "bytes=$dlBytes-")
                 val code = conn.responseCode
-                if (code !in 200..299) {
-                    part.delete()
-                    return@execute invoke.reject("Download failed ($code)")
-                }
-                var bytes = 0L
+                if (code == 401 || code == 403) return@execute invoke.reject("Gated model: accept its licence on Hugging Face and paste your HF token in Model manager, then retry.")
+                if (code !in 200..299) return@execute invoke.reject("Download failed ($code). Check the link and try again.")
+                val append = code == 206 && dlBytes > 0
+                if (!append) dlBytes = 0
+                dlTotal = dlBytes + conn.contentLengthLong.coerceAtLeast(0)
                 conn.inputStream.use { input ->
-                    part.outputStream().use { output ->
+                    java.io.FileOutputStream(part, append).use { output ->
                         val buffer = ByteArray(128 * 1024)
                         while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            bytes += read
+                            val read = input.read(buffer); if (read < 0) break
+                            output.write(buffer, 0, read); dlBytes += read
                         }
                     }
                 }
-                if (target.exists()) target.delete()
-                if (!part.renameTo(target)) {
-                    part.copyTo(target, overwrite = true)
-                    part.delete()
+                if (args.sha256.isNotBlank()) {
+                    val sha = MessageDigest.getInstance("SHA-256")
+                    part.inputStream().use { f -> val buf = ByteArray(1 shl 20); while (true) { val n = f.read(buf); if (n < 0) break; sha.update(buf, 0, n) } }
+                    val got = sha.digest().joinToString("") { "%02x".format(it) }
+                    if (!got.equals(args.sha256, ignoreCase = true)) { part.delete(); return@execute invoke.reject("Download did not match its SHA-256 — deleted. Try again on Wi-Fi.") }
                 }
-                activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE).edit()
-                    .putString(KEY_LAST_MODEL, name)
-                    .apply()
-                invoke.resolve(JSObject().apply {
-                    put("ok", true)
-                    put("bytes", bytes)
-                    put("name", name)
-                })
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) { part.copyTo(target, overwrite = true); part.delete() }
+                activity.getSharedPreferences(GGUF_PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST_MODEL, name).apply()
+                invoke.resolve(JSObject().apply { put("ok", true); put("bytes", dlBytes); put("name", name) })
             } catch (e: Exception) {
-                part.delete()
-                invoke.reject("Download stopped. Check your internet and try again.")
-            } finally {
-                conn?.disconnect()
-            }
+                // Keep .part so a retry resumes instead of starting over.
+                invoke.reject("Download stopped — tap Download again to resume. (${e.javaClass.simpleName})")
+            } finally { conn?.disconnect(); dlName = "" }
         }
     }
 
@@ -406,6 +408,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().apply {
             put("models", JSArray().apply { names.forEach { put(it) } })
             put("loaded", loaded)
+            put("downloading", dlName); put("downloadedBytes", dlBytes); put("totalBytes", dlTotal)
         })
     }
 
