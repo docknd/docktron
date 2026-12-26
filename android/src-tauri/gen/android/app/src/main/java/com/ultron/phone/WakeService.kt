@@ -55,6 +55,7 @@ class WakeService : Service() {
     @Volatile private var pausedForTalk = false
     private var errorStreak = 0
     @Volatile private var kwsRecord: AudioRecord? = null
+    @Volatile private var kwsThread: Thread? = null
     private var spotter: KeywordSpotter? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -118,7 +119,7 @@ class WakeService : Service() {
         listening = true
         pausedForTalk = false
         instance = this
-        state = "listening"
+        state = "starting"
         autoOffPending?.let { main.removeCallbacks(it) }
         if (autoOffMinutes > 0) {
             val stop = Runnable {
@@ -168,9 +169,11 @@ class WakeService : Service() {
     private fun startKws() {
         if (kwsRunning) return
         kwsRunning = true
-        thread(name = "docktron-wake-kws", isDaemon = true) {
+        kwsThread = thread(start = false, name = "docktron-wake-kws", isDaemon = true) {
             var record: AudioRecord? = null
+            var ownsMicrophone = false
             try {
+                if (!kwsRunning || !listening || pausedForTalk) return@thread
                 val kws = WakeKws.createSpotter(this, phrase, sensitivity)
                 if (kws == null) {
                     state = "model-needed"
@@ -179,10 +182,17 @@ class WakeService : Service() {
                     return@thread
                 }
                 spotter = kws
-                val stream = kws.createStream()
                 val minBuf = AudioRecord.getMinBufferSize(
                     16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
                 )
+                if (!kwsRunning || !listening || pausedForTalk) return@thread
+                if (!DocktronMicrophone.ownership.acquire(MicrophoneOwner.WAKE)) {
+                    state = "paused"
+                    kwsRunning = false
+                    return@thread
+                }
+                ownsMicrophone = true
+                val stream = kws.createStream()
                 record = AudioRecord(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -201,6 +211,7 @@ class WakeService : Service() {
                     if (pausedForTalk) { Thread.sleep(120); continue }
                     val n = record.read(chunk, 0, chunk.size)
                     if (n <= 0) continue
+                    state = "listening"
                     val samples = FloatArray(n)
                     var sumSq = 0.0
                     for (i in 0 until n) {
@@ -221,7 +232,12 @@ class WakeService : Service() {
                                 detections += 1
                                 lastDetectionAt = now
                                 lastKeyword = keyword
-                                main.post { chime(); onWakePhrase(phrase) }
+                                main.post {
+                                    if (listening && !pausedForTalk) {
+                                        chime()
+                                        onWakePhrase(phrase)
+                                    }
+                                }
                             }
                         }
                     }
@@ -235,9 +251,13 @@ class WakeService : Service() {
                 try { spotter?.release() } catch (_: Exception) { }
                 spotter = null
                 kwsRunning = false
+                if (ownsMicrophone) DocktronMicrophone.ownership.release(MicrophoneOwner.WAKE)
+                kwsRecord = null
+                kwsThread = null
                 level = 0f
             }
         }
+        kwsThread?.start()
     }
 
     private fun chime() {
@@ -251,14 +271,17 @@ class WakeService : Service() {
     // ------------------------------------------------------------ recognizer loop (fallback)
     private fun begin() {
         if (!listening || pausedForTalk) return
+        if (!DocktronMicrophone.ownership.acquire(MicrophoneOwner.WAKE)) return
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
+                if (!listening || pausedForTalk) return
                 errorStreak = 0
                 if (checkHeard(results)) scheduleRestart(1_500) else scheduleRestart(1_000)
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
+                if (!listening || pausedForTalk) return
                 if (partialResults != null && checkHeard(partialResults)) {
                     // Heard it early: stop this session so the tail of the
                     // sentence doesn't trigger a second launch.
@@ -293,7 +316,13 @@ class WakeService : Service() {
 
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) {
+                if (!listening || pausedForTalk) return
+                if (rmsdB.isFinite()) {
+                    level = Math.pow(10.0, (rmsdB / 20.0).toDouble()).toFloat().coerceIn(0f, 1f)
+                    if (rmsdB > -2f) state = "listening"
+                }
+            }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -392,43 +421,71 @@ class WakeService : Service() {
         } catch (_: Exception) { }
     }
 
-    fun pauseForTalkInternal() {
+    fun pauseForTalkInternal(onReleased: () -> Unit) {
         pausedForTalk = true
-        try { kwsRecord?.stop() } catch (_: Exception) { } // fully release mic
         restartPending?.let { main.removeCallbacks(it) }; restartPending = null
-        main.post {
+        if (engine == ENGINE_KWS) {
+            kwsRunning = false
+            try { kwsRecord?.stop() } catch (_: Exception) { }
+            level = 0f
+            val worker = kwsThread
+            if (worker == null) {
+                state = "paused"
+                level = 0f
+                main.post { onReleased() }
+            } else {
+                thread(name = "docktron-wake-release", isDaemon = true) {
+                    var interrupted = false
+                    while (worker.isAlive) {
+                        try { worker.join() } catch (_: InterruptedException) { interrupted = true }
+                    }
+                    if (interrupted) Thread.currentThread().interrupt()
+                    main.post {
+                        state = "paused"
+                        level = 0f
+                        onReleased()
+                    }
+                }
+            }
+        } else {
             try { recognizer?.cancel() } catch (_: Exception) { }
             try { recognizer?.destroy() } catch (_: Exception) { }
             recognizer = null
+            DocktronMicrophone.ownership.release(MicrophoneOwner.WAKE)
+            state = "paused"
+            level = 0f
+            main.post { onReleased() }
         }
-        if (state == "listening") state = "paused"
     }
+
     fun resumeAfterTalkInternal() {
         if (!listening) return
         pausedForTalk = false
         errorStreak = 0
-        try { kwsRecord?.startRecording() } catch (_: Exception) { }
-        state = "listening"
-        if (engine != ENGINE_KWS) scheduleRestart(800)
+        state = "starting"
+        if (engine == ENGINE_KWS) startKws() else scheduleRestart(800)
     }
     private fun stopListening() {
         listening = false
         kwsRunning = false
+        try { kwsRecord?.stop() } catch (_: Exception) { }
         autoOffPending?.let { main.removeCallbacks(it) }
         autoOffPending = null
-        if (state == "listening") state = "stopped"
+        if (state !in setOf("unavailable", "model-needed")) state = "stopped"
         restartPending?.let { main.removeCallbacks(it) }
         restartPending = null
         main.post {
             try { recognizer?.cancel() } catch (_: Exception) { }
             try { recognizer?.destroy() } catch (_: Exception) { }
             recognizer = null
+            if (engine != ENGINE_KWS) DocktronMicrophone.ownership.release(MicrophoneOwner.WAKE)
         }
     }
 
     override fun onDestroy() {
         stopListening()
-        if (state == "listening") state = "stopped"
+        if (state !in setOf("unavailable", "model-needed")) state = "stopped"
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -457,7 +514,7 @@ class WakeService : Service() {
         private const val NOTIFICATION_ID = 7100
         private const val ALERT_ID = 7103
 
-        /** "stopped" | "listening" | "unavailable" — read by ExtraPlugin.wakeStatus. */
+        /** "stopped" | "starting" | "listening" | "paused" | "unavailable". */
         @Volatile var state: String = "stopped"
         @Volatile var currentPhrase: String = DEFAULT_PHRASE
         @Volatile var currentEngine: String = ENGINE_KWS
@@ -469,7 +526,10 @@ class WakeService : Service() {
         /** "wake" | "assist" waiting for the app to pick up (auto-listen). */
         @Volatile var instance: WakeService? = null
         @Volatile var lastSpeechError: Int = 0
-        fun pauseForTalk() { instance?.pauseForTalkInternal() }
+        fun pauseForTalk(onReleased: () -> Unit) {
+            val service = instance
+            if (service == null) onReleased() else service.pauseForTalkInternal(onReleased)
+        }
         fun resumeAfterTalk() { instance?.resumeAfterTalkInternal() }
         @Volatile var pendingAction: String = ""
         @Volatile var pendingAt: Long = 0

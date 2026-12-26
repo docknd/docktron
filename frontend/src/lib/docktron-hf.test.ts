@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { parseHfLink, ramWarning } from "./docktron-hf";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseHfLink, ramWarning, resolveHfLink } from "./docktron-hf";
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("parseHfLink", () => {
   it("repo URL", () => {
@@ -18,9 +20,32 @@ describe("parseHfLink", () => {
     const r = parseHfLink("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/main/gemma-4-E2B-it.litertlm");
     expect(r.filePath?.endsWith(".litertlm")).toBe(true);
   });
+  it("keeps slash-containing branch names intact", () => {
+    expect(parseHfLink("https://huggingface.co/acme/model/resolve/release%2Fstable/folder/model.gguf"))
+      .toEqual({ repo: "acme/model", revision: "release/stable", filePath: "folder/model.gguf" });
+  });
   it("rejects non-HF", () => {
     expect(() => parseHfLink("https://example.com/a/b")).toThrow(/huggingface/);
   });
+});
+
+it("encodes slash-containing revisions in the download URL", async () => {
+  const urls: string[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+    urls.push(String(input));
+    return urls.length === 1
+      ? Response.json({ gated: false })
+      : Response.json([{ type: "file", path: "folder/model.gguf", size: 1000 }]);
+  });
+
+  const resolved = await resolveHfLink(
+    "https://huggingface.co/acme/model/resolve/release%2Fstable/folder/model.gguf",
+    8,
+  );
+
+  expect(urls[1]).toContain("/tree/release%2Fstable?");
+  expect(resolved.files[0].downloadUrl)
+    .toBe("https://huggingface.co/acme/model/resolve/release%2Fstable/folder/model.gguf");
 });
 
 describe("ramWarning", () => {

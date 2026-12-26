@@ -116,22 +116,26 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                 return@runOnUiThread
             }
             val now = System.currentTimeMillis()
-            if (pending != null && now - lastStartAt < 900) {
-                // Debounce double-taps / UI re-renders: one recogniser session only.
-                answer(invoke, ""); return@runOnUiThread
-            }
-            if (pending != null) {
-                recognizer?.cancel()
-                answer(pending, "") // a newer listen replaces it
+            if (now - lastStartAt < 900 || pending != null) {
+                invoke.reject("Already listening. Wait for the current microphone request to finish.")
+                return@runOnUiThread
             }
             pending = invoke
             lastStartAt = now
             preferOffline = false
-            // Single mic owner: wake KWS/recogniser must release the mic first.
-            // Error 10 (TOO_MANY_REQUESTS) persisted because wake kept its
-            // AudioRecord/recogniser loop running while push-to-talk started.
-            WakeService.pauseForTalk()
-            Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, args.lang) }, 400)
+            pttListening = false
+            pttRms = 0f
+            pttPartial = ""
+            WakeService.pauseForTalk {
+                Handler(Looper.getMainLooper()).postDelayed({
+                    if (pending !== invoke) return@postDelayed
+                    if (!DocktronMicrophone.ownership.acquire(MicrophoneOwner.PUSH_TO_TALK)) {
+                        fail(invoke, SpeechRecognizer.ERROR_AUDIO)
+                        return@postDelayed
+                    }
+                    begin(invoke, args.lang)
+                }, 400)
+            }
         }
     }
 
@@ -140,7 +144,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         if (invoke == null || pending !== invoke) return
         pending = null
         disconnects = 0
-        WakeService.resumeAfterTalk()
+        finishPushToTalk()
         val out = JSObject()
         out.put("text", text)
         invoke.resolve(out)
@@ -149,7 +153,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private fun fail(invoke: Invoke, error: Int) {
         if (pending !== invoke) return
         pending = null
-        WakeService.resumeAfterTalk()
+        finishPushToTalk()
         WakeService.lastSpeechError = error
         invoke.reject(when (error) {
             10 -> "Your phone's speech service is rate-limiting requests (error 10). Wait a few seconds, then tap the core. Downloading the English offline voice pack in Android Settings > Speech helps."
@@ -160,18 +164,40 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             SpeechRecognizer.ERROR_AUDIO -> "The microphone could not start. Close other apps using the mic, then tap the core."
             SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
                 "Your phone's speech service isn't answering. Tap the core to try again."
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                "Your phone's speech recognizer is busy. Wait a few seconds before trying again."
+            SpeechRecognizer.ERROR_CLIENT ->
+                "Android stopped the speech session. Tap the core to start a fresh one."
             else -> "Speech didn't work (error $error). Tap the core to try again."
         })
+    }
+
+    private fun finishPushToTalk() {
+        try { recognizer?.cancel() } catch (_: Exception) { }
+        try { recognizer?.destroy() } catch (_: Exception) { }
+        recognizer = null
+        pttListening = false
+        pttRms = 0f
+        pttPartial = ""
+        DocktronMicrophone.ownership.release(MicrophoneOwner.PUSH_TO_TALK)
+        Handler(Looper.getMainLooper()).postDelayed({ WakeService.resumeAfterTalk() }, 600)
     }
 
     // One recognizer, reused. Destroying and re-binding it for every sentence makes some
     // phones' recognition service drop the connection: error 11, ERROR_SERVER_DISCONNECTED.
     private fun begin(invoke: Invoke, lang: String) {
         if (pending !== invoke) return // stopped or replaced while waiting to retry
-        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(activity).also { recognizer = it }
+        val r = try {
+            recognizer ?: SpeechRecognizer.createSpeechRecognizer(activity).also { recognizer = it }
+        } catch (_: Exception) {
+            fail(invoke, SpeechRecognizer.ERROR_CLIENT)
+            return
+        }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
-                answer(invoke, results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "")
+                val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                pttPartial = text
+                answer(invoke, text)
             }
             override fun onError(error: Int) {
                 // A dropped recognizer may send more errors after its first: those are not about the new one.
@@ -190,7 +216,7 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                         try { recognizer?.destroy() } catch (_: Exception) { }
                         recognizer = null
                         if (++disconnects <= 3) {
-                            preferOffline = disconnects >= 2
+                            preferOffline = true
                             val delay = 1_000L shl (disconnects - 1) // 1s, 2s, 4s
                             Handler(Looper.getMainLooper()).postDelayed({ begin(invoke, lang) }, delay)
                         } else {
@@ -202,20 +228,45 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
                 }
             }
             override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBeginningOfSpeech() { pttListening = true }
+            override fun onRmsChanged(rmsdB: Float) {
+                if (rmsdB.isFinite()) {
+                    pttRms = Math.pow(10.0, (rmsdB / 20.0).toDouble()).toFloat().coerceIn(0f, 1f)
+                    if (rmsdB > -2f) pttListening = true
+                }
+            }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                pttPartial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
-        r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            // Android 13 and newer: words of ours it otherwise hears wrong ("orb mode" became "OB mode")
-            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Docktron", "orb mode", "humanoid mode", "Pilot"))
+        try {
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Docktron", "orb mode", "humanoid mode", "Pilot"))
+            })
+        } catch (_: Exception) {
+            fail(invoke, SpeechRecognizer.ERROR_CLIENT)
+        }
+    }
+
+    @Command
+    fun status(invoke: Invoke) {
+        val owner = DocktronMicrophone.ownership.owner.name.lowercase()
+        invoke.resolve(JSObject().apply {
+            put("owner", owner)
+            put("rms", (if (owner == "push_to_talk") pttRms else WakeService.level).toDouble())
+            put("partial", pttPartial)
+            put("listening", pttListening || (owner == "wake" && WakeService.state == "listening"))
+            put("lastError", WakeService.lastSpeechError)
         })
     }
 
@@ -307,7 +358,6 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun stop(invoke: Invoke) {
         activity.runOnUiThread {
-            recognizer?.cancel()
             answer(pending, "") // the page stops waiting too
         }
         tts?.stop()
@@ -334,8 +384,16 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onDestroy() {
+        pending?.let { answer(it, "") }
         recognizer?.destroy()
+        DocktronMicrophone.ownership.release(MicrophoneOwner.PUSH_TO_TALK)
         tts?.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        @Volatile var pttListening: Boolean = false
+        @Volatile var pttRms: Float = 0f
+        @Volatile var pttPartial: String = ""
     }
 }

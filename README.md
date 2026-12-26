@@ -1,6 +1,6 @@
 <div align="center">
 
-## ⭐ Docktron final — v0.3.2 (v0.3.1 stable base + any-model support)
+## ⭐ Docktron final — v0.3.5 (v0.3.1 stable base + any-model support)
 
 The good stable build Ahmad chose, with small tweaks only. On-device models, three ways:
 

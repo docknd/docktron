@@ -12,6 +12,7 @@ import { Phase3Panel } from "../components/docktron/Phase3Panel";
 import { Phase4Panel } from "../components/docktron/Phase4Panel";
 import { Phase5Panel } from "../components/docktron/Phase5Panel";
 import { EssentialsPanel } from "../components/docktron/EssentialsPanel";
+import { ModelManager, modelSectionFor } from "../components/docktron/ModelManager";
 import { hydrateKeys } from "../lib/docktron-native";
 
 export const DOCKTRON_TABS = [
@@ -44,6 +45,7 @@ export function DocktronPage() {
   const lang = getLang();
   const tab = (DOCKTRON_TABS.some((x) => x.id === params.get("tab")) ? params.get("tab") : "presence") as DocktronTab;
   const section = params.get("section");
+  const modelSection = modelSectionFor(section);
 
   // Jump to the section anchor once its panel has rendered.
   useEffect(() => {
@@ -56,6 +58,15 @@ export function DocktronPage() {
 
   const go = (next: DocktronTab, nextSection?: string) =>
     setParams(nextSection ? { tab: next, section: nextSection } : { tab: next });
+
+  if (modelSection) {
+    return (
+      <div style={{ overflowY: "auto", height: "100%", padding: 16, boxSizing: "border-box" }}>
+        <button type="button" onClick={() => navigate("/docktron")} style={{ marginBottom: 12, padding: "8px 14px", borderRadius: 999, cursor: "pointer", fontSize: 14, border: "1px solid var(--color-border)", background: "transparent", color: "inherit" }}>‹ Back to Docktron</button>
+        <ModelManager initialSection={modelSection} />
+      </div>
+    );
+  }
 
   return (
     <div style={{ overflowY: "auto", height: "100%", padding: 16, boxSizing: "border-box" }}>

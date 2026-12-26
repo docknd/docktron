@@ -228,7 +228,7 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             return invoke.reject("Wake phrase couldn't start on this phone")
         }
         invoke.resolve(JSObject().apply {
-            put("state", "listening")
+            put("state", "starting")
             put("phrase", pendingWakePhrase)
             put("engine", pendingWakeEngine)
         })
@@ -260,6 +260,8 @@ class ExtraPlugin(private val activity: Activity) : Plugin(activity) {
             put("modelDone", WakeKws.downloadDone)
             put("modelTotal", WakeKws.MODEL_BYTES)
             put("modelError", WakeKws.downloadError)
+            put("micOwner", DocktronMicrophone.ownership.owner.name.lowercase())
+            put("lastSpeechError", WakeService.lastSpeechError)
         })
     }
 

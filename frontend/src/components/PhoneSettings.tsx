@@ -8,6 +8,7 @@ import type { Settings } from '../pages/AssistantPage';
 import { OtherAi, PhoneLinkSettings } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 import { UpdateRow, type UpdateState } from './PhoneUpdate';
+import { ModelManager, modelSectionFor, type ModelSection } from './docktron/ModelManager';
 
 /**
  * Settings on the phone, laid out like Android's own: a short menu with the current value under
@@ -78,19 +79,19 @@ type Props = {
   onKey: (key: string) => Promise<boolean>;
   onSupport: () => void;
   updates: UpdateState;
-  onOpenModels: (section: string) => void;
 };
 
 export function PhoneSettings(p: Props) {
   const { page, onPage: go, settings: s, update, link } = p;
+  const [modelSection, setModelSection] = useState<(ModelSection | 'models') | null>(null);
   const gemma = useGemma();
-  const openModels = (section = 'models') => p.onOpenModels(section);
+  const openModels = (section = 'models') => setModelSection(modelSectionFor(section) ?? 'models-gguf');
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLElement>(null);
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
     title.current?.focus({ preventScroll: true }); // a screen reader says where you are
-  }, [page]);
+  }, [page, modelSection]);
 
   const clouds = cloudNames(link);
   const version = p.updates.mine.split('-')[0];
@@ -102,10 +103,20 @@ export function PhoneSettings(p: Props) {
     <aside ref={body} className="jv-drawer ps" role="dialog" aria-modal="true" aria-labelledby="ps-title">
       <style>{SETUP_CSS + CSS}</style>
       <header className="ps-head">
-        <button className="ph-ico" onClick={() => go(pageBefore(page))} aria-label={page === 'menu' ? 'Close settings' : 'Back'}><ArrowLeft size={24} /></button>
-        <h2 id="ps-title" ref={title} tabIndex={-1}>{TITLES[page]}</h2>
+        <button
+          className="ph-ico"
+          onClick={() => {
+            if (modelSection) {
+              setModelSection(null);
+              go('ai');
+            } else go(pageBefore(page));
+          }}
+          aria-label={modelSection ? 'Back to AI and keys' : page === 'menu' ? 'Close settings' : 'Back'}
+        ><ArrowLeft size={24} /></button>
+        <h2 id="ps-title" ref={title} tabIndex={-1}>{modelSection ? 'Models' : TITLES[page]}</h2>
       </header>
-      <div className="ps-page" key={page}>
+      <div className="ps-page" key={modelSection ?? page}>
+        {modelSection ? <ModelManager initialSection={modelSection} /> : <>
         {page === 'menu' && (
           <>
             <Card>
@@ -291,6 +302,7 @@ export function PhoneSettings(p: Props) {
             <Links from={[['releases', 'All versions', 'On GitHub']]} />
           </>
         )}
+        </>}
       </div>
     </aside>
   );

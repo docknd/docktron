@@ -6,7 +6,7 @@ vi.mock('./PhoneVision', () => ({ CAM_CSS: '', openCam: vi.fn() }));
 import { loadLink } from '../lib/phone';
 import { pageBefore, PhoneSettings, WhatsNew, type SettingsPage } from './PhoneSettings';
 import { NOTES } from '../lib/releaseNotes';
-import phoneSettingsSrc from './PhoneSettings.tsx?raw';
+import { ModelManager, modelSectionFor } from './docktron/ModelManager';
 
 type Props = Parameters<typeof PhoneSettings>[0];
 const settings: Props['settings'] = {
@@ -21,7 +21,7 @@ const html = (page: SettingsPage, more: Partial<Props> = {}) =>
       accents={{ docktron: color('Docktron red'), neon: color('Neon'), arc: color('Arc'), crimson: color('Crimson'), gold: color('Gold'), emerald: color('Emerald'), violet: color('Violet') }}
       pcVoices={[['bm_george', 'George'], ['bf_emma', 'Emma']]} phoneVoices={[]} link={loadLink()} linked={false} onLink={vi.fn()} onSave={vi.fn()}
       onScan={vi.fn()} onForget={vi.fn()} adhd={null} onAdhd={vi.fn()} supporter={null} onKey={vi.fn()} onSupport={vi.fn()}
-      updates={quiet} onOpenModels={vi.fn()} {...more} />,
+      updates={quiet} {...more} />,
   ).replace(/<style>.*?<\/style>/gs, '');
 
 beforeEach(() => {
@@ -74,8 +74,24 @@ it('tells what is new after an update', () => {
   for (const [name] of NOTES[0].items) expect(card).toContain(name);
 });
 
-it('model rows call onOpenModels with distinct sections (no pushState under drawer)', async () => {
-  const src = phoneSettingsSrc as string;
-  expect(src).not.toContain('pushState');
-  for (const sec of ['models-gguf','models-litert','models-hf']) expect(src).toContain(sec);
+it('resolves each Settings model row to its inline section', () => {
+  expect(modelSectionFor('models-gguf')).toBe('models-gguf');
+  expect(modelSectionFor('models-litert')).toBe('models-litert');
+  expect(modelSectionFor('models-hf')).toBe('models-hf');
+  expect(modelSectionFor('models')).toBe('models-gguf');
+});
+
+it('renders only the selected model section, not Settings or the home content', () => {
+  const sections = [
+    ['models-gguf', 'docktron-models-gguf', '1 · GGUF models'],
+    ['models-litert', 'docktron-models-litert', '2 · LiteRT-LM models'],
+    ['models-hf', 'docktron-models-hf', '3 · Hugging Face — paste a link'],
+  ] as const;
+  for (const [section, anchor, heading] of sections) {
+    const markup = renderToStaticMarkup(<ModelManager initialSection={section} />);
+    expect(markup).toContain(`id="${anchor}"`);
+    expect(markup).toContain(heading);
+    expect(markup).not.toContain('AI and keys');
+    expect(markup).not.toContain('About and help');
+  }
 });
