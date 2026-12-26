@@ -7,6 +7,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.1.1',
+    items: [
+      ['Microphone permission fixed', 'Tapping the core now shows Android\'s real microphone prompt. If the mic is blocked for good, Docktron shows an Open Settings button instead of looping, and rechecks when you come back.'],
+      ['Settings buttons fixed', 'Every native command is now registered and allowed, so Make default assistant, wake word, voice models and Pilot settings work instead of saying Plugin not found.'],
+      ['Near-black cyan HUD', 'The core and background match the flagship look again: near-black glass, cyan ice-blue dots, sleek glass settings, proper icons.'],
+    ],
+  },
+  {
     version: '1.1.0',
     items: [
       ['Hey Docktron, one stream', 'The wake word now runs on the same microphone stream as speech recognition — it hears the wake phrase, then your sentence, without ever closing and reopening the mic. It also listens for how the name sounds: Dock Tron, Doc Tron.'],
