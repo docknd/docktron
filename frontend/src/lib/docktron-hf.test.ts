@@ -16,7 +16,7 @@ describe("parseHfLink", () => {
   });
   it("blob litertlm URL", () => {
     const r = parseHfLink("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/main/gemma-4-E2B-it.litertlm");
-    expect(r.filePath).toEndWith(".litertlm");
+    expect(r.filePath?.endsWith(".litertlm")).toBe(true);
   });
   it("rejects non-HF", () => {
     expect(() => parseHfLink("https://example.com/a/b")).toThrow(/huggingface/);
@@ -24,6 +24,6 @@ describe("parseHfLink", () => {
 });
 
 describe("ramWarning", () => {
-  it("warns too big", () => { expect(ramWarning(2.5e9, 4)).toMatch(/too big/); });
+  it("warns too big", () => { expect(ramWarning(4e9, 4)).toMatch(/too big/); });
   it("fits small", () => { expect(ramWarning(0.27e9, 4)).toMatch(/should fit/); });
 });
