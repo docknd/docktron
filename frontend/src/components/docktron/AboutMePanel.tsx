@@ -162,7 +162,7 @@ export function AboutMePanel() {
         <Btn disabled={busy} onClick={() => void record(false)}>
           {busy ? "Listening…" : voice ? "Re-enrol my voice" : `Record phrase ${samples.length + 1} of ${PHRASES.length}`}
         </Btn>
-        {voice && <GhostBtn disabled={busy} onClick={() => void record(true)}>Test my voice</GhostBtn>}
+        {voice && <GhostBtn onClick={() => void record(true)}>Test my voice</GhostBtn>}
         {voice && <GhostBtn onClick={() => { saveVoiceId(null); setVoice(null); setNote("Voice template deleted."); }}>Delete voice template</GhostBtn>}
       </Row>
       {voice && (
