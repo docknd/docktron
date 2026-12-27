@@ -2,7 +2,7 @@
 
 ## ⭐ Docktron final — v0.3.5 (v0.3.1 stable base + any-model support)
 
-The good stable build Alex chose, with small tweaks only. On-device models, three ways:
+The good stable build, with small tweaks only. On-device models, three ways:
 
 1. **GGUF (llama.cpp)** — catalogue (SmolLM2 360M, Llama 3.2 1B, Qwen2.5 1.5B) or any `.gguf`.
 2. **LiteRT-LM** — Gemma built-in download, or any `.litertlm` model (not just Gemma).
