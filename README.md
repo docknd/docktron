@@ -4,17 +4,17 @@
 
 **[Download Docktron v0.3.1 APK](https://github.com/docknd/docktron/releases/download/v0.3.1/Docktron-debug.apk)** · [All v0.3.1 downloads (Windows/Linux/Web)](https://github.com/docknd/docktron/releases/tag/v0.3.1)
 
-This is the build Alex loves and recommends. Android arm64, Android 8+ (minSdk 26), 212 MB, signed with the stable Docktron key (CN=Docktron, O=docknd), SHA-256 `84818bbdcc02cb5c54925be8786d721a559cf3dcb0d998633e4edd1f360c9e46`.
+This is the recommended stable build. Android arm64, Android 8+ (minSdk 26), 212 MB, signed with the stable Docktron key (CN=Docktron, O=docknd), SHA-256 `84818bbdcc02cb5c54925be8786d721a559cf3dcb0d998633e4edd1f360c9e46`.
 
 **Install:** download the APK on your phone/tablet, open it, allow install from your browser/files app, then open Docktron and follow setup. It installs over other Docktron builds with the same signing key; going back to v0.3.1 from a newer version may need uninstall first (Android blocks downgrades), which clears app data.
 
 **What is good in v0.3.1:** true on-device "Hey Docktron" wake word (small model downloads in-app), UK voice, default-assistant summon, visible agent browser with Take over/Give back, Pilot phone control with approval gates and banking refusal, bubble, widget, business tab, in-app updater.
 
-**On-device brains — final requirement, both included:** v0.3.1 is Alex's final Docktron base and ships **both** model engines in the APK, verified in the release file: **GGUF** via llama.cpp (`libllama.so`, `libggml*.so`, `libllama_jni.so`) and **LiteRT-LM** (`liblitertlm_jni.so`, `libLiteRt.so`) for Gemma `.litertlm` models. Models are not bundled; download a small model in-app first (small GGUF tiers suit most phones; Gemma 4 E2B LiteRT-LM is the large option for high-RAM phones), then chat offline. Speed and whether a large model fits depend on the phone's RAM — start small.
+**On-device brains — final requirement, both included:** v0.3.1 is the final Docktron base and ships **both** model engines in the APK, verified in the release file: **GGUF** via llama.cpp (`libllama.so`, `libggml*.so`, `libllama_jni.so`) and **LiteRT-LM** (`liblitertlm_jni.so`, `libLiteRt.so`) for Gemma `.litertlm` models. Models are not bundled; download a small model in-app first (small GGUF tiers suit most phones; Gemma 4 E2B LiteRT-LM is the large option for high-RAM phones), then chat offline. Speed and whether a large model fits depend on the phone's RAM — start small.
 
 **Known limits:** large APK; wake word needs the in-app model download and works best screen-on/charging (screen-off hotword is reserved for system assistants); local model speed depends on phone RAM; Pilot needs Accessibility permission and is sideload-only (not Play Store); no banking/payment automation, no silent sending/buying.
 
-Newer reboot builds are experimental and separate — v0.3.1 above stays the recommended good build until Alex says otherwise.
+Newer reboot builds are experimental and separate — v0.3.1 above stays the recommended good build until a newer build is verified.
 
 ---
 <div align="center">
